@@ -159,6 +159,36 @@ serial — works, tamper-rejects, AND-mode enforced.
 - Local path clone vs crates.io same-version crate are DIFFERENT crate identities for
   trait unification; when a path dep pulls registry deps, build everything from the registry.
 
+## Experiment 9 — mixed-era block integration test (DONE, L1 + L2 end-to-end)
+
+Code: `tari_pq_lab/src/bin/integration_block.rs` over the library (`src/kernel.rs`, `src/auth.rs`, `src/pq/`).
+Architecture: logic extracted into the lib (single tested source of truth); binaries are demos.
+Lib tests: 24/24 (8 kernel + 7 auth + 9 pq-module) + integration binary.
+
+### Scenario: one migration-era block, validated like a consensus node (wire bytes only)
+- L1 kernels: v1 LegacyEcc + v2 HybridDual + v3 PurePq, parsed from serialized bytes, version-gated.
+- L2 txs: mixed sr25519 auth sets (ECC-only + dual AND + PQ-only), ECC batch + PQ legs.
+- Keys: ECC pubkey + Falcon-512 era key.
+
+### Verdicts (all correct)
+- Honest block: **Valid** (L1 3-kernel + L2 2-tx from raw wire).
+- Tamper ANY kernel in ANY era (v1/v2/v3): `KernelRejected {index}` — surface-tied.
+- Tamper tx0 ECC auth: `AuthRejected{tx 0, "ECC batch failed"}`; tamper tx1 PQ auth:
+  `AuthRejected{tx 1, "PQ leg failed"}` — leg-tied error attribution.
+- Unknown kernel version byte: `ParseAbort{"unknown kernel version"}` — clean upgrade
+  abort path (same mechanism as the registry prefix gate).
+
+### Block wire totals (signatures+keys only, this demo block)
+L1 kernels 1597 B | L2 auth 2267 B. (v1+v2+v3 ECC=114, dual-Falcon=770, PQ-Falcon=709;
+L2: v1=97, v2-dual=764, v3=668 per authorization.)
+
+### Cross-layer summary (L1 + L2 PQ implementation status)
+- Both layers have tested versioned dual-sign/verify implementations with scheme
+  registry, byte-first wire formats, tamper/attribution/upgrade semantics.
+- Both layers' integration semantics verified on a mixed-era block.
+- Remaining: PQ commitment survey (paper), L1 fee-model crypto term (fork patch),
+  full Tari validator wiring (out of lab scope until upstream interest).
+
 ## Next experiments (queue)
 5. Survey PQ commitment candidates (BDLOP et al.) — sizes/homomorphism only, paper-level, no implementation.
 

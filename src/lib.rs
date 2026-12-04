@@ -6,6 +6,11 @@
 /// Prefixes live in an experimental range (0xF0-0xFF); production would register its own.
 pub mod pq;
 
+/// L1 hybrid kernel (versioned dual-sign prototype).
+pub mod kernel;
+/// L2 hybrid authorization sets (sr25519 + PQ).
+pub mod auth;
+
 /// PQ secret key wrappers (sign + derive public).
 pub use pq::key::PqSecretKey;
 /// PQ public key with a bytes-only verify path.
