@@ -240,6 +240,42 @@ localnet/config/base_node/config.toml, strict-parse, seeds are a TOP-LEVEL
 - Commits: 2404203f5 + 1f1d36c03 (amended fold), pushed to mcg978/tari
   branch pq-migration. Commit pacing per campaign convention: one push at milestone.
 
+## Stage B — V1PqHybrid kernel in TARi CONSENSUS TYPES (DONE, on live-chain branch)
+
+Commit 45d7f0863 on fork mcg978/tari branch pq-migration (force-with-lease after
+amend, remote had only our own prior push).
+
+### Implementation (surgeon-level, one call site)
+- `TransactionKernelVersion::V1PqHybrid = 1` (borsh discriminant byte 1, tested).
+- `TransactionKernel.pq_sig: Option<PqKernelSignature>` (+ serde default for stored
+  legacy artifacts; borsh roundtrip byte-exact tested for both eras).
+- `PqKernelSignature {scheme (F512=0xF1 / MLDSA65=0xF2), signature, public_key}` —
+  pk rides with the kernel in hybrid era; registry binding = future activation.
+- `verify_signature()` version-gated: V0 ECC-only AND rejects stray PQ sig;
+  V1PqHybrid = ECC AND PQ, PQ msg = `tari.pq.kernel\0\0` || canonical 64B kernel
+  challenge. Kernel challenge UNCHANGED between V0/V1 (same hash domains in both
+  match arms) — the PQ leg binds the identical bytes the excess sig covers.
+- kernel_version_range widened to V0..=V1PqHybrid (localnet constants; mainnet
+  activation = separate governance decision, matching the "built ≠ active" lesson).
+- ml-dsa 0.1.2 wire decode: `ml_dsa::common::Key::<VerifyingKey>::try_from(Vec)` +
+  `KeyInit::new(&key)`; pk export via `VerifyingKey::encode()` (1952 B).
+
+### Verification
+- 610/610 crate unit tests (was 600; +5 pq_kernel_sig, +6 hybrid kernel incl
+  AND-mode/tamper/wrong-msg/stray-PQ-on-V0).
+- 4 integration tests against the REAL AggregateBodyInternalConsistencyValidator:
+  mixed-era body (V0 + V1 kernels) passes signature phase; tampered PQ sig fails
+  with signature-attributed error; valid PQ + broken ECC fails (AND guarantee);
+  pure V0 stays valid.
+- minotari_node binary rebuilds clean with the new consensus types.
+- Build lessons: tari_crypto workspace re-export conventions; CompressedSignature
+  lives in tari_common_types::types; AggregateBody in aggregated_body module;
+  construct via CompressedSignature::new_from_schnorr.
+
+### Next (Stage C)
+L2 test dapp + migration rehearsal on localnet Ootle; wallet-side dual-sig sweep.
+
+
 
 
 ## Experiment 5 — PQ commitment survey (DONE, paper-level + source-verified baseline)
