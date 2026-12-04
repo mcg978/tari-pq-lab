@@ -51,8 +51,8 @@ Upstream source under study: [`tari-project/tari`](https://github.com/tari-proje
 - [x] L2 (Ootle) crypto-surface recon (exp 6)
 - [x] L2 auth-signature hybrid on the real Ootle sr25519 crate (exp 8)
 - [x] Mixed-era block integration test, L1 + L2 (exp 9)
-- [ ] L1 fee-model crypto-bytes term (fork patch; awaiting repo push access)
-- [ ] Publication (tari-pq-lab push + fork branches + write-up)
+- [x] L1 fee-model crypto-bytes term (pq-migration branch, commit 2404203f5, 856 tests green)
+- [x] Publication (tari-pq-lab live; pq-migration branch on main Tari fork pushed)
 
 Reference implementations studied for registry/activation design: a production
 5-scheme registry (1-byte prefix 0x07–0x0B, tx-size helpers, height-gated activation)

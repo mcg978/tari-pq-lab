@@ -186,8 +186,39 @@ L2: v1=97, v2-dual=764, v3=668 per authorization.)
 - Both layers have tested versioned dual-sign/verify implementations with scheme
   registry, byte-first wire formats, tamper/attribution/upgrade semantics.
 - Both layers' integration semantics verified on a mixed-era block.
-- Remaining: PQ commitment survey (paper), L1 fee-model crypto term (fork patch),
-  full Tari validator wiring (out of lab scope until upstream interest).
+- Remaining: full Tari validator wiring (out of lab scope until upstream interest).
+
+## Experiment 10 — L1 fee-model crypto-bytes term (DONE, patched in Tari tree, 600+256 tests green)
+
+Branch `pq-migration` on `tari` (pushed to fork mcg978/tari, commit 2404203f5).
+Files: `base_layer/transaction_components/src/weight.rs`, `.../fee.rs`,
+`applications/minotari_app_grpc/src/conversions/consensus_constants.rs`.
+
+### Change
+`WeightParams.crypto_bytes_per_gram: Option<NonZeroU64>` (serde default for stored-JSON
+back-compat, verified by test). `None` = v1 bit-exact (all legacy tests unchanged).
+`Some(per_gram)` (e.g. v2_pq_era = 64 B/gram): `calculate()` charges
+`crypto_bytes / per_gram` grams; `calculate_body()` sums real serialized crypto
+material — kernel excess sigs (2x32 B scalars + 32 B compressed nonce),
+input script sigs (ComAndPub via `to_vec()` = 160 B), output BP+ proofs (`proof.0.len()`);
+coinbase outputs (no proof bytes) included as zeros. `Fee::calculate` auto-estimates
+shape crypto bytes (96/160/577 measured constants) so quoted fees anticipate the PQ era.
+grpc WeightParams literal completed via `..Default::default()` (proto untouched).
+
+### Verification
+- tari_transaction_components: 600/600 lib tests (incl. 5 new: era no-op, exact PQ delta
+  = floor(cbytes/64), serde back-compat).
+- tari_core mempool: 256/256 (Fee::calculate callers untouched by signature change).
+- Build lesson: repo .cargo/config pins x86_64 linker `x86_64-linux-gnu-gcc`, absent on
+  stock Fedora — override with CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc.
+- Test-authoring lesson: replicate the FULL legacy formula (features/scripts grams
+  included) when asserting v1 bit-exactness — 136 vs 132 caught it.
+
+### Effect (the exp 2-4 blind spot closed)
+Under the 64 B/gram era: ML-DSA-65 kernel sig = +52 g on the 10 g kernel base;
+Falcon-512 kernel sig = +10 g; a 577 B BP+ proof = +9 g/output. Fees track payload;
+the 7 MiB body cap and grams budget can both bind coherently.
+
 
 ## Experiment 5 — PQ commitment survey (DONE, paper-level + source-verified baseline)
 
