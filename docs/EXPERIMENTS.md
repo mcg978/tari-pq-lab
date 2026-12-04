@@ -189,6 +189,51 @@ L2: v1=97, v2-dual=764, v3=668 per authorization.)
 - Remaining: PQ commitment survey (paper), L1 fee-model crypto term (fork patch),
   full Tari validator wiring (out of lab scope until upstream interest).
 
-## Next experiments (queue)
-5. Survey PQ commitment candidates (BDLOP et al.) — sizes/homomorphism only, paper-level, no implementation.
+## Experiment 5 — PQ commitment survey (DONE, paper-level + source-verified baseline)
+
+Scope: the confidential-layer tier (Pedersen commitments are perfectly hiding, only
+computationally binding -> a discrete-log-breaking adversary can re-open commitments
+-> inflation/theft class). Signature layers (L1 exp 7, L2 exp 8) do NOT fix this;
+only commitment/proof replacement does.
+
+### Verified baseline (this repo)
+- Tari has NO switch commitment: grep-clean across `transaction_output.rs` and
+  `tari_crypto/src/ristretto/pedersen/*`. Grin's switch-commitment episode
+  (implemented, then removed for complexity) is cautionary history, not present code.
+- Measured cost of today's confidential layer per output: BP+ 577 B + commitment 32 B
+  (exp 4), verify 2.8 ms.
+
+### Published numbers (not measured here; cited)
+- **BDLOP** (Baum-Damgard-Lyubashevsky-Oechsner-Peikert, SCN 2018, eprint 2016/997):
+  practical additively homomorphic commitment on Module-LWE/Module-SIS; most efficient
+  when binding AND hiding are computational (4x smaller proof, 6x smaller commitment
+  vs Benhamouda et al.). Structure: commitment = binding part t0 = B0·r (mu polynomials,
+  MSIS rank) + message part ti = <bi,r> + mi (one polynomial per slot).
+- **ABDLOP** (the LaZer workhorse, CCS 2024 library): commitments inside ZK protocols;
+  LaZer measured: ML-KEM-1024 secret-key proof 19.01 KB (prover 96 ms, verifier 51 ms
+  single-thread Tiger Lake); LaBRADOR-class succinct proofs <100 KB per statement;
+  ZK-enabled ~110 KB; zero-knowledge aggregation example 73-165 KB.
+- LNP22 (Crypto 2022) lattice range proofs / MatRiCT-lineage RingCT exists but does
+  not meet financial-grade requirements without further work (arXiv 2611.34417 survey).
+
+### Size-order estimate for a PQ commitment (parameter-class estimate, NOT measured)
+One R_q polynomial (n=256, q~32-bit, packed 4 B/coeff) ~ 1 KB. A minimal BDLOP
+commitment (mu=1 binding, 1 message slot) ~ 2 polynomials ~ 2 KB; real ZK-friendly
+instantiations (mu=4-16) run 5-17 KB per committed value vs 32 B Pedersen today.
+Full confidential tx (commitment + ZK range proof a la LaZer) = 20-110 KB per output
+vs 577 B BP+ — a 35x-200x payload growth. This is why no production chain runs PQ
+confidential transactions yet (Tari docs/analyses and 2026 surveys concur).
+
+### Recommendations (for the fork's roadmap)
+1. **Interim (cheap, retrofittable): add a switch commitment** - H_b2(blinding*J, r)
+   32 B hash appended to outputs (Grin pattern). PQ-secure hash => UTXOs stay BINDING
+   after an ECDLP break; owners reveal openings on migration. Cost: +32 B/output.
+   Note honestly: complexity killed it in Grin; scope it as outputs-format-only.
+2. **Full PQ confidential tier: BDLOP/ABDLOP + LaZer-class range proofs**, tracked via
+   the NIST Threshold Call S6 submission (2026, active) - the library is maturing NOW;
+   revisit when proof sizes fall under ~10 KB/statement.
+3. **Track Monero FCMP++** directions for the same problem class.
+4. Layered activation mirrors the sig story: ECC-confidential -> dual -> PQ-confidential,
+   with the metering/weight-model crypto term (exp 2-4 finding) priced per era.
+
 

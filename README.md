@@ -43,13 +43,16 @@ Upstream source under study: [`tari-project/tari`](https://github.com/tari-proje
 
 ## Status / roadmap
 
-- [x] Kernel-signature size & perf survey
-- [x] Full-tx wire model (grams vs bytes)
-- [x] Bulletproofs+ baseline measurement
-- [x] Dual-sign hybrid kernel prototype + tests
-- [ ] PQ commitment survey (BDLOP-class, homomorphic lattice commitments)
-- [ ] L2 (Ootle) crypto-surface recon
-- [ ] Integration-style test: full block validation under mixed v1/v2/v3 kernels
+- [x] Kernel-signature size & perf survey (exp 1)
+- [x] Full-tx wire model (grams vs bytes) (exp 2-3)
+- [x] Bulletproofs+ baseline measurement (exp 4)
+- [x] Dual-sign hybrid kernel prototype + tests (exp 7)
+- [x] PQ commitment survey (BDLOP-class; interim switch-commitment recommendation + LaZer maturity watch) (exp 5)
+- [x] L2 (Ootle) crypto-surface recon (exp 6)
+- [x] L2 auth-signature hybrid on the real Ootle sr25519 crate (exp 8)
+- [x] Mixed-era block integration test, L1 + L2 (exp 9)
+- [ ] L1 fee-model crypto-bytes term (fork patch; awaiting repo push access)
+- [ ] Publication (tari-pq-lab push + fork branches + write-up)
 
 Reference implementations studied for registry/activation design: a production
 5-scheme registry (1-byte prefix 0x07–0x0B, tx-size helpers, height-gated activation)
