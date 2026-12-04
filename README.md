@@ -1,0 +1,60 @@
+# tari-pq-lab
+
+Post-quantum signature experiments for the Tari base layer (L1). Every number in
+this repository is **measured from running code** on the documented host, not from
+papers. The goal: quantify what a PQ migration of Tari's kernel/transaction format
+actually costs in bytes and CPU, and prototype the migration mechanics.
+
+## Contents
+
+| Binary | Experiment | Result |
+|---|---|---|
+| `src/main.rs` (exp 1) | Kernel signature survey: Tari Ristretto Schnorr vs ML-DSA-65 vs Falcon-512 — sizes + sign/verify timing | Falcon-512 verify (56 µs) is FASTER than Tari's current Schnorr verify (140 µs); sizes: 64 B → 653 B (Falcon) / 3309 B (ML-DSA-65) |
+| `src/bin/size_model.rs` (exp 2–4) | Full 1-in/2-out tx body model (grams + raw bytes); measured Bulletproofs+ baseline | BP+ proof = 577 B; tx body 1650 B (ECC) → 3104 B (Falcon) → 6815 B (ML-DSA-65); **the grams weight model charges zero crypto bytes — a consensus-critical blind spot for any PQ activation** |
+| `src/bin/hybrid_kernel.rs` (exp 7) | Dual-sign versioned kernel prototype (v1 ECC / v2 dual-mandatory AND-mode / v3 PQ-only), bytes-only verify path, scheme-prefix registry | 8/8 tests pass; hybrid wire cost = exactly one PQ sig per kernel (+656 B Falcon / +3312 B ML-DSA) |
+
+Full lab record with caveats and per-experiment notes: [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md).
+
+## Headline findings
+
+1. **Node-side PQ cost is a size problem, not a CPU problem.** Falcon-512 signature
+   verification is faster than the ECC baseline it would replace.
+2. **Cut-through makes Tari unusually PQ-friendly.** Spent inputs are pruned, so the
+   durable growth driver is one kernel signature per transaction.
+3. **The fee/weight model cannot see signature bytes** (kernel 10 g, output 53 g,
+   features+scripts 16 B/g — crypto excluded). Under PQ it must gain a crypto-bytes
+   term driven by a scheme registry, or fees stop pricing the real payload.
+4. **Schnorr public nonces are curve points, not scalars** — a wire-format spec must
+   say so explicitly; a scalar round-trip rejects ~94% of random 32-byte values.
+5. Versioned kernel (v1 → v2 dual → v3 PQ-only) + 1-byte scheme prefix + length-prefixed
+   signature blob gives scheme agility without consensus wire rewrites.
+
+## Running
+
+```bash
+cargo run --release                 # exp 1: signature survey
+cargo run --release --bin size_model       # exp 2-4: tx model + Bulletproofs+
+cargo run --release --bin hybrid_kernel    # exp 7: hybrid kernel demo
+cargo test  --release --bin hybrid_kernel  # hybrid kernel tests (8)
+```
+
+Upstream source under study: [`tari-project/tari`](https://github.com/tari-project/tari),
+[`tari-project/tari_crypto`](https://github.com/tari-project/tari_crypto).
+
+## Status / roadmap
+
+- [x] Kernel-signature size & perf survey
+- [x] Full-tx wire model (grams vs bytes)
+- [x] Bulletproofs+ baseline measurement
+- [x] Dual-sign hybrid kernel prototype + tests
+- [ ] PQ commitment survey (BDLOP-class, homomorphic lattice commitments)
+- [ ] L2 (Ootle) crypto-surface recon
+- [ ] Integration-style test: full block validation under mixed v1/v2/v3 kernels
+
+Reference implementations studied for registry/activation design: a production
+5-scheme registry (1-byte prefix 0x07–0x0B, tx-size helpers, height-gated activation)
+in the TideCoin source tree, and round-3 Dilithium3 in another live chain
+(deliberately wire-incompatible with FIPS-204 ML-DSA — a variant-pinning caution).
+
+*Measured on: Fedora fc44, rustc 1.100.0, release profile. Sizes are spec-exact;
+timings are host-relative ratios.*
