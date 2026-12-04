@@ -219,6 +219,28 @@ Under the 64 B/gram era: ML-DSA-65 kernel sig = +52 g on the 10 g kernel base;
 Falcon-512 kernel sig = +10 g; a 577 B BP+ proof = +9 g/output. Fees track payload;
 the 7 MiB body cap and grams budget can both bind coherently.
 
+### LIVE-CHAIN VERIFICATION (Stage A, localnet, 2026-12-05)
+Real chain, hermetic node + wallet + miner (TCP, no Tor, system OpenSSL; vendored
+openssl-src crate broken upstream - shipped archive lacks providers.num; libtor wants
+removed engine.h; local target dir overrides repo config; node config lives at
+localnet/config/base_node/config.toml, strict-parse, seeds are a TOP-LEVEL
+[peer_seeds] table; wallet has no [wallet.base_node] section - network defaults).
+- 22 blocks, Sha3x @ difficulty 1, emission 18 462.7 T/coinbase, wallet imported
+  14 coinbases across 2 maturation windows (maturity = 2).
+- Address extraction: wallet gRPC GetAddress returns raw 67 B dual-address bytes
+  (network 0x10, features 0x03, view/spend keys, DammSum-checksummed); display
+  encodings: hex, canonical bs58, and the SOURCE-DECODED EMOJI FORM (1 glyph =
+  1 byte via emoji.rs table) - the emoji string is what the miner accepts.
+- Self-spend 5 T @100 uT/g mined and confirmed: charged weight exactly 148 g
+  (1k + 2i + 2o + fs=16/16) = 14 800 uT - v1 model bit-exact ON CHAIN, matching
+  the unit test. v2_pq_era for the same shape: +24 g (17 200 uT); with ML-DSA-65
+  script sigs: ~90 g (23 800 uT). Patch performs exactly as designed.
+- Balances reconcile to the utxo: available 350 790.735 T, pending 55 387.475 T,
+  outgoing cleared after confirmation.
+- Commits: 2404203f5 + 1f1d36c03 (amended fold), pushed to mcg978/tari
+  branch pq-migration. Commit pacing per campaign convention: one push at milestone.
+
+
 
 ## Experiment 5 — PQ commitment survey (DONE, paper-level + source-verified baseline)
 
