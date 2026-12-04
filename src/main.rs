@@ -29,11 +29,11 @@ fn tari_baseline() {
     let sig = RistrettoSchnorr::sign(&sk, [0u8; 32], &mut rng).expect("sign");
     assert!(sig.verify(&pk, [0u8; 32]), "baseline must verify");
     // wire: compressed pk 32 B; sig = nonce(32) + scalar(32) = 64 B, hex-serialized
-    let pk_hex = pk.to_hex().unwrap();
+    let pk_hex = pk.to_hex();
     let sig_hex = format!(
         "{}{}",
-        sig.get_public_nonce().to_hex().unwrap(),
-        sig.get_signature().to_hex().unwrap()
+        sig.get_public_nonce().to_hex(),
+        sig.get_signature().to_hex()
     );
     println!("  pk bytes: {} | sig bytes: {}", pk_hex.len() / 2, sig_hex.len() / 2);
     bench("sign", 200, || {

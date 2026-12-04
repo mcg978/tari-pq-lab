@@ -297,8 +297,8 @@ impl HybridKernel {
         match self.version {
             KernelVersion::LegacyEcc | KernelVersion::HybridDual => {
                 let s = self.ecc_sig.as_ref().expect("legacy/hybrid require ecc sig");
-                v.extend_from_slice(&hex_to_32(&s.get_public_nonce().to_hex().unwrap()));
-                v.extend_from_slice(&hex_to_32(&s.get_signature().to_hex().unwrap()));
+                v.extend_from_slice(&hex_to_32(&s.get_public_nonce().to_hex()));
+                v.extend_from_slice(&hex_to_32(&s.get_signature().to_hex()));
             }
             KernelVersion::PurePq => {}
         }

@@ -92,6 +92,73 @@ unknown scheme prefix rejected, truncated wire rejected.
 4. Hybrid wire overhead vs v1: +656 B (Falcon) / +3312 B (ML-DSA) - exactly the PQ sig cost,
    confirming the migration window price per kernel from exp 2-3.
 
+## Experiment 6 — L2 (Ootle) crypto-surface recon (DONE, source-read)
+
+Zero PQ anywhere in L2 either (grep-clean) — both layers are ECC from genesis.
+
+### Surfaces found (all source locations pinned)
+1. **Transaction authorization signatures** — `crates/transaction/src/v1/signature.rs`:
+   sr25519/Schnorrkel (`Sr25519SignatureBytes`) + Ristretto keys, canonical signing
+   preimage streamed to hardware signers. Cap: **1024 signatures/tx**
+   (`MAX_SIGNATURES_PER_TRANSACTION` = `STEALTH_LIMITS.max_total_inputs_per_transaction`,
+   `engine_types/src/limits.rs`), sized by the batch-verify cost: all auth sigs sign the
+   SAME message, so `verify_all_against_message` folds them into ONE multiscalar mul
+   (`crates/transaction/benches/signature_verification.rs` - "every node verifies these
+   before any fee is charged").
+2. **Validator consensus signatures** — `applications/tari_validator_node/src/consensus/signer_service.rs`:
+   `ValidatorSchnorrSignature` (Ristretto Schnorr) per BFT message. Deterministic validator
+   set, low message count - PQ-friendly surface.
+3. **Wallet/confidential layer** — `crates/wallet/crypto/src/`: Ristretto Pedersen masks,
+   balance proofs (mask aggregation + Schnorr), bulletproofs, ElGamal viewable-balance proofs,
+   stealth transfers (`ootle_wasm/core/src/stealth/balance_proof.rs`).
+4. **Size validator** — `transaction_validation/src/size.rs`: encoded-tx byte cap
+   (`max_size_bytes`) - PQ sig bytes land here DIRECTLY (L2's analogue of the L1 body cap).
+5. **Metering (the big architectural finding)** — L2 ALREADY prices native crypto
+   verification in metering points against a per-block execution budget
+   (`limits.rs`: "~1ms per output on x86-class hardware" for bulletproof+ElGamal,
+   "priced in metering points ... counted toward the per-block execution budget").
+   The crypto-cost fee model L1 lacks (exp 2-4 blind spot) EXISTS on L2.
+
+### L2 PQ-migration implications
+- Auth-sig swap (sr25519 -> PQ) breaks the batch-verify optimization: lattice sigs cannot
+  fold into one multiscalar mul; 1024-sig worst case becomes 1024 independent verifications.
+  Cap and metering points must be re-derived per scheme.
+- Witness/stealth caps (4096 B witness_data, 64 transfers/tx) interact with PQ sig sizes
+  in witness material.
+- Validator consensus: safest first PQ surface (low count, bounded, no user migration).
+- Stealth/confidential (Pedersen+ElGamal+BP): same research tier as L1 commitments.
+
+## Experiment 8 — L2 auth-signature hybrid (DONE, code + tests; uses the real Ootle sr25519 crate)
+
+Code: `tari_pq_lab/src/bin/l2_auth_hybrid.rs` + shared `src/pq/` module (registry/keys/sig, 10 unit tests of its own).
+Dependencies: `tari_ootle_sr25519` (path) + `tari_template_lib_types` (path) — REAL production L2 signing API.
+Total lab test count: 25/25 green (10 lib + 8 L1 kernel + 7 L2 auth).
+
+### Measured (per authorization, same message)
+| Version | wire B | notes |
+|---|---|---|
+| v1 EccOnly (sr25519) | 97 | 1 + sig 64 + pk 32 |
+| v2 Dual (ECC+Falcon) | 764 | +667 B = one Falcon sig + header |
+| v3 PqOnly (Falcon) | 668 | 3 + sig 653 + pk charged separately |
+
+Set verification (mixed v1+v2+v3): ECC legs batch-folded (production path), PQ legs
+serial — works, tamper-rejects, AND-mode enforced.
+
+### Cap-scale cost (64 auths measured, extrapolated to the 1024 cap)
+- ECC batch fold: 2.32 ms → ~37 ms at 1024 (one multiscalar mul, sublinear)
+- Falcon-512 serial: 3.63 ms → ~58 ms at 1024 (linear)
+- => PQ hybrid auth at cap ≈ 1.6x ECC cost with Falcon (verify-fast scheme) —
+  manageable; ML-DSA-65 would be ~4x (~154 µs/sig serial). The batch-fold
+  optimization is lost for lattice sigs; cap/metering must be re-derived per scheme,
+  but Falcon-class keeps L2 viable without algorithmic heroics.
+
+### Build lessons (crate-graph)
+- tari_crypto 0.24.1 publishes against tari_utilities 0.10 — the lab's direct tari_utilities
+  0.11 created TWO trait identities and Ristretto types failed `Hex`. Pin the same
+  minor the crypto crate uses, not the latest.
+- Local path clone vs crates.io same-version crate are DIFFERENT crate identities for
+  trait unification; when a path dep pulls registry deps, build everything from the registry.
+
 ## Next experiments (queue)
 5. Survey PQ commitment candidates (BDLOP et al.) — sizes/homomorphism only, paper-level, no implementation.
-6. L2/Ootle crypto surface recon (separate repo).
+

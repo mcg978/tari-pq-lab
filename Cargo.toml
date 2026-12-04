@@ -4,13 +4,17 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-tari_crypto = { path = "../tari_crypto" }
-tari_utilities = "0.11"
+# registry 0.24.1 - MUST match what tari_ootle's sr25519 crate inherits from its
+# workspace, so Ristretto types unify across the path dependency boundary.
+tari_crypto = "0.24.1"
+tari_utilities = "0.10"
 ml-dsa = "0.1.2"
 pqcrypto-falcon = "0.4.1"
 pqcrypto-traits = "0.3"
 hybrid-array = "0.4"
 blake2 = "0.10"
+tari_ootle_sr25519 = { path = "../tari_ootle/crates/sr25519" }
+tari_template_lib_types = { path = "../tari_ootle/crates/template_lib_types" }
 rand = "0.10.1"
 rand_core = "0.10.1"
 
