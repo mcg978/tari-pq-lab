@@ -722,3 +722,38 @@ Verified via git remotes + GitHub API:
    (c) CI pin gate + governance guard.
 2. PR to tari-project/tari-ootle from pq-hygiene (hygiene first, standalone value).
 3. After H1/H3 fork-port round: companion PRs for script PQ opcodes + registry.
+
+
+## Audit v3 close-out (2026-12-05) — "fix the 2 failed items" DONE; fork at ZERO failures
+
+the maintainer directive: audit finished; fix the last 2 failures — code if bug in code,
+test if bug in test.
+
+Finding: the 2 residual tari_core failures were DOC-TESTS
+(lmdb_db.rs / stats_collector.rs module examples) — and NOT ours: verified failing
+identically on the upstream base worktree (e1eb873c6, zero PQ code). Bug class:
+docs (upstream examples invented a phantom `StatsCollector` API + used `crate::`
+crate-root imports that can never resolve inside doctests).
+
+Fix (docs, not tests-as-tests): rewrote both examples against the REAL public APIs:
+- `LMDBStatsCollector::with_total_height/subscribe/subscribe_sender/add_sender/
+  additional_subscribers_count/current_stats/set_*` (the old example called
+  `update_progress`/`progress_percentage` — methods that do not exist);
+- `create_lmdb_database/_with_stats_channel` take `BaseNodeConsensusManager`
+  built via `BaseNodeConsensusManagerBuilder::new(Network).build()?`;
+- public API improvement: `LMDBStatsCollector` re-exported through
+  chain_storage (module was private; docs otherwise unreachable).
+Doc-tests: 2 passed / 0 failed.
+
+Final fork test matrix (all on pq-migration):
+- tari_core: 1295 passed / 0 failed (incl. doc-tests) — was 1293+2F
+- tari_transaction_components: 622 / 0
+- tari_common_types: 107 / 0
+- minotari_wallet: 224 / 0 (integration 123 incl. forged-payload round-trip)
+- lab: 57 / 0
+Zero failures across the fork. Gates: no-quantum-attack (v3 code audit), no-new-
+bugs/holes (this round found: fee-era leak via builder + wire breaks — both FIXED),
+migration-without-chain-split (genesis-wire compatibility enforced + era model
+UNSCHEDULED-by-default). Residual known items remain only the two DOCUMENTED
+deferrals (H2b confidentiality tier, H7 p2p identity).
+Pushed: c6f213ccd (docs) on pq-migration.
