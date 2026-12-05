@@ -832,3 +832,5 @@ Lab = personal documentation only. PQ code lives ON the forks:
   33/33 tests green inside the tari-ootle workspace; added to workspace members.
   GitHub verified serving: raw key.rs 200; branch list shows pq-migration @890752e.
 - The tari-ootle default branch remains development (pristine); pq-migration holds the PQ code.
+
+
