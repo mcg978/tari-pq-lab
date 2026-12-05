@@ -654,7 +654,7 @@ H8 (fork discriminant governance guard test, green in 5/5 hybrid suite).
 Prototypes CLOSED earlier: exp11 (H1), exp12 (H3), exp13 (H6), exp14 (H2a).
 Original audit fix stands: weight pq_sig metering (5561b4261, re-verified in tree).
 DEFERRED with reasons (not holes in our code): H2b lattice confidential tier
-(library maturity), H7 p2p identity (DoS-class, not fund-loss).
+(library maturity), H7 p2p identity (DoS-class, not fund-loss) — H7 since CLOSED exp16.
 
 ### Verification runs (this audit)
 - tari fork: 610+5+5 test results ALL green (0 failed) — tariff lib + hybrid + weight + guard.
@@ -755,7 +755,7 @@ Zero failures across the fork. Gates: no-quantum-attack (v3 code audit), no-new-
 bugs/holes (this round found: fee-era leak via builder + wire breaks — both FIXED),
 migration-without-chain-split (genesis-wire compatibility enforced + era model
 UNSCHEDULED-by-default). Residual known items remain only the two DOCUMENTED
-deferrals (H2b confidentiality tier, H7 p2p identity).
+deferrals: H2b confidentiality tier (open research); H7 since CLOSED exp16.
 Pushed: c6f213ccd (docs) on pq-migration.
 
 ## Stage D — release-built live testchains (2026-12-05)
