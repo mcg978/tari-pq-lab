@@ -235,6 +235,82 @@ building the L2 stack itself ([Stage C, EXPERIMENTS.md](EXPERIMENTS.md#stage-c--
 
 ---
 
+## Migrating existing wallets (the operator-facing view)
+
+This migration changes one thing for a wallet: **transaction kernels gain a second
+signature leg**. Outputs, Pedersen commitments, Bulletproofs+ and the mnemonic model
+are untouched. What wallets do, era by era:
+
+### V0 era (today, and until the community schedules a PQ era): nothing
+
+* Old wallet binaries keep working unchanged — V0 kernels are the only valid kernels,
+  and their acceptance path is byte-identical upstream code.
+* The wallet-side change in the fork is additive: stored transaction models gain an
+  optional `pq_sig` field with a serde/bincode/borsh default, so upgraded wallets read
+  every pre-existing DB unchanged (verified by roundtrip tests + the wallet suite,
+  224/0). Backing up a wallet DB before upgrading is still standard practice.
+* Fee metering (`crypto_bytes_per_gram = None`) is a no-op at these heights; fees
+  quote exactly as upstream.
+
+### Scheduled hybrid era (V1PqHybrid): wallet upgrades, then signs twice
+
+What a PQ-ready wallet does per outgoing transaction:
+
+1. **Derive the PQ key from the existing seed.** ML-DSA-65 is seed-native (FIPS-204
+   KeyGen from a 32-byte seed), derived per key-index through a domain-separated branch
+   (`com.tari.pq.seed.v1`) of the same CipherSeed entropy — same mnemonic restore
+   reproduces the same PQ keys. **This preserves the one-mnemonic backup model.**
+   Falcon-512 is *not* seed-derivable (its secret key is not a 32-byte expansion) —
+   the recorded recommendation is ML-DSA wallet-side, Falcon node/registry-side, so
+   no second backup flow ever reaches end users.
+2. **Dual-sign each kernel:** the ECC excess signature exactly as today, plus the PQ
+   signature over `tari.pq.kernel\0\0 || kernel_challenge`, attached as
+   `pq_sig { scheme, signature, public_key }`. The PQ public key rides in the kernel
+   during the hybrid era — no registration ceremony needed yet.
+3. **Fee estimation automatically anticipates the era:** `Fee::calculate` includes the
+   crypto-bytes term (96 B kernel / 160 B script / 577 B BP+ constants plus the PQ
+   leg), so quoted fees never diverge from what the mempool will require.
+
+Compatibility inside a hybrid era, honestly stated:
+
+* Receiving: unchanged — outputs are not affected by the signature migration.
+* Spending: an upgraded wallet produces hybrid kernels; a wallet that never upgrades
+  keeps producing V0 kernels. Whether V0 kernels remain acceptable during the hybrid
+  era is a governance dial (the era model supports the V0..=V1PqHybrid range), i.e.
+  the community chooses between "old wallets can spend until the PQ-only era" and
+  "hybrid mandatory at activation". Either way, **receiving never breaks and no
+  user action is required before the era is scheduled.**
+* Binary downgrades: a DB that has stored hybrid kernels is forward-only (bincode
+  layout extends); documented, not silently promised.
+
+### PQ-only era (future, not in scope of the current commits): registry ceremony
+
+Hybrid kernels carry the PQ public key; a PQ-*only* era cannot — there would be no
+ECC leg to anchor trust. The designed path (registry state machine, prototyped in the
+lab, ported to L2): the wallet performs one ECC-signed `RegisterPqKey` side-effect
+transaction (commitment-hiding the key from mempool observers), the key matures
+before use, rotations keep the old key valid through a grace window, and revocation
+of a lost PQ key costs the maturity delay (dual-auth recovery). This is the same
+pattern as L2 validator registration. The wallet UX is a guided registration step —
+the state machine and its nine tested invariants exist so this UX has a specified
+foundation before anyone schedules the era.
+
+### Migration UX summary (what a user actually experiences)
+
+| Era | User action | Backup model |
+|---|---|---|
+| V0 (now) | none — upgrade wallet software whenever convenient | mnemonic unchanged |
+| Hybrid scheduled | upgrade wallet once; wallet dual-signs transparently | mnemonic unchanged (ML-DSA) |
+| PQ-only | one guided key-registration transaction; rotations as needed | mnemonic unchanged (ML-DSA) |
+
+**Untouched by this migration, stated plainly:** TariScript-secured spending
+conditions and the confidential layer (Pedersen/BP+) remain ECC-dependent — UTXOs
+protected only by script CheckSig still need the (prototyped, port-pending) PQ script
+opcodes plus a coordinated sweep campaign before a CRQC exists, and confidential
+amounts are a separate research tier. The signature-layer migration is step one.
+
+---
+
 ## The audit trail
 
 Three full security audits ran during the campaign (v1, v2, v3;
