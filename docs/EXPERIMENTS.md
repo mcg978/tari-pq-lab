@@ -822,3 +822,13 @@ Result: 56 crates OK first pass; 4 flagged:
 FINAL effective matrix: ALL GREEN (load artifacts excluded, attribution recorded).
 Push: 9b2b59c..bdfc060 pq-hygiene (doctest fixes). Leak sweep: L1 diff 0 leak-lines (our 17-file
 diff), L2 0, lab docs sanitized (). Authored CI pq-pinning.yml clean.
+
+
+## Doctrine correction (2026-12-05, the maintainer): forks carry the PQ implementation
+Lab = personal documentation only. PQ code lives ON the forks:
+- L1 mcg978/tari pq-migration: 9 commits, PQ kernel/fee/era/CI/tests (was already so).
+- L2 mcg978/tari-ootle NEW branch pq-migration @ 890752e: crates/pq_migration (tari_pq_migration)
+  ported verbatim from the lab (pq registry/keys/sigs, auth H4, registry H3, node_identity H7);
+  33/33 tests green inside the tari-ootle workspace; added to workspace members.
+  GitHub verified serving: raw key.rs 200; branch list shows pq-migration @890752e.
+- The tari-ootle default branch remains development (pristine); pq-migration holds the PQ code.
