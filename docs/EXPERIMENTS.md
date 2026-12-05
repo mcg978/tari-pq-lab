@@ -784,7 +784,6 @@ miner payment address MUST be dual-format base58 from wallet GetCompleteAddress.
 - PR bundle staged (new RFC file + patched SUMMARY.md) ready for a
   'TIP-XXXX: ...' PR after community feedback.
 
-
 ## Experiment 16 — H7 p2p node-identity PQ certificate (DONE, code + 6/6 tests)
 Design: libp2p PeerId (sr25519 multihash) STAYS the routing identity — no fleet-breaking swap.
 On top: PQNodeCertificate {peer_id, pq_pub(scheme-prefixed), epoch, sr25519 host_sig} with
@@ -823,7 +822,7 @@ Push: 9b2b59c..bdfc060 pq-hygiene (doctest fixes). Leak sweep: L1 diff 0 leak-li
 diff), L2 0, lab docs sanitized. Authored CI pq-pinning.yml clean.
 
 
-## Doctrine correction (2026-12-05): forks carry the PQ implementation
+## Fork branch layout (2026-12-05): PQ code lives on the forks
 Lab = personal documentation only. PQ code lives ON the forks:
 - L1 mcg978/tari pq-migration: 9 commits, PQ kernel/fee/era/CI/tests (was already so).
 - L2 mcg978/tari-ootle NEW branch pq-migration @ 890752e: crates/pq_migration (tari_pq_migration)
