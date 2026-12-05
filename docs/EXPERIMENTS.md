@@ -701,3 +701,24 @@ kernel-hash coverage, v1 weight bit-exactness, downgrade/upgrade blocks.
   wraps with argon2. Fork TODO unchanged (argon2id over this domain hash).
 - D5: RevealRecord (opening + switch integrity) — wallet retention ledger shape
   for migration-day reveals; verify() checks record integrity + commitment match.
+
+
+## Upstream relation audit (2026-12-05, answering "no commits on official forks")
+
+Verified via git remotes + GitHub API:
+- tari-project/tari (official) development HEAD = e1eb873c6; merge-base with our
+  pq-migration = e1eb873c6 — CLEAN fork, our branch is upstream HEAD + 5 commits
+  (2 weight/fee + V1PqHybrid kernel + audit fix + H5/H8 CI/guard).
+- Official repos receive NOTHING until we open PRs: direct push impossible
+  (not collaborators); forks are the mechanism, PRs are the proposal channel.
+- mcg978/tari @ pq-migration b69bcdd44 — ALL work present (API-verified).
+- mcg978/tari-ootle @ pq-hygiene 9b2b59c (NEW): build-hygiene commits landed
+  (nested-wasm deadlock fix + wasm-opt GCC16 bypass). PQ consensus patches for
+  L2 (auth tags / registry) remain in the LAB until the L2 fork-port round.
+
+### Upstream publication sequence (when ordered)
+1. PR to tari-project/tari from pq-migration: split into reviewable series —
+   (a) weight/fee crypto-bytes term (b) kernel version + pq_sig + verify rules
+   (c) CI pin gate + governance guard.
+2. PR to tari-project/tari-ootle from pq-hygiene (hygiene first, standalone value).
+3. After H1/H3 fork-port round: companion PRs for script PQ opcodes + registry.
