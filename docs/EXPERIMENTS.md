@@ -784,3 +784,21 @@ miner payment address MUST be dual-format base58 from wallet GetCompleteAddress.
 - PR bundle staged at /tmp/rfcs_pr (new RFC file + patched SUMMARY.md) ready for a
   'TIP-XXXX: ...' PR after community feedback.
 
+
+
+## Experiment 16 — H7 p2p node-identity PQ certificate (DONE, code + 6/6 tests)
+Design: libp2p PeerId (sr25519 multihash) STAYS the routing identity — no fleet-breaking swap.
+On top: PQNodeCertificate {peer_id, pq_pub(scheme-prefixed), epoch, sr25519 host_sig} with
+domain tag "tari.pq.nodeid.v1\0" (constant length) + schnorrkel context "tari.pq.nodeid".
+- host binding: sr25519 sig over tag‖peer_id‖scheme‖epoch‖pq_pub (expand Uniform, 3-arg sign_simple)
+- fail-closed scheme gate (Falcon512/MlDsa65 only; unknown/None rejected)
+- rotation ledger: same-epoch replay REJECTED (gate <= , regression found by test:
+  '<' let exact replay through — fixed), higher epoch accepted, wrong-host rejected
+- wire cost: cert overhead Falcon = 970 B (1+897+64+8), ML-DSA = 2025 B (1+1952+64+8);
+  PeerId unchanged → zero fleet re-routing
+- rationale: H7 was DoS-class (eclipse), not fund-touching; cert is advisory metadata in
+  phase 1, can gate handshakes in a later era (transport, not consensus)
+- bins l2_auth_hybrid/integration_block migrated to the H4 AuthSurface API (pre-existing drift)
+Lab total: 63/63 (was 57/57). Commit  on mcg978/tari-pq-lab main.
+PATCH_PLAN: H1-H8 now ALL CLOSED (H7 = exp16) except H2b (confidentiality-tier, research
+open problem, BP+/BDLOP — outside this campaign's scope; tracked in RFC-0206 §8.4).
