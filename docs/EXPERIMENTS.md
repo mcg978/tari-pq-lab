@@ -726,7 +726,7 @@ Verified via git remotes + GitHub API:
 
 ## Audit v3 close-out (2026-12-05) — "fix the 2 failed items" DONE; fork at ZERO failures
 
-the maintainer directive: audit finished; fix the last 2 failures — code if bug in code,
+Maintainer review round: audit finished; fix the last 2 failures — code if bug in code,
 test if bug in test.
 
 Finding: the 2 residual tari_core failures were DOC-TESTS
@@ -785,8 +785,6 @@ miner payment address MUST be dual-format base58 from wallet GetCompleteAddress.
   'TIP-XXXX: ...' PR after community feedback.
 
 
-
-
 ## Experiment 16 — H7 p2p node-identity PQ certificate (DONE, code + 6/6 tests)
 Design: libp2p PeerId (sr25519 multihash) STAYS the routing identity — no fleet-breaking swap.
 On top: PQNodeCertificate {peer_id, pq_pub(scheme-prefixed), epoch, sr25519 host_sig} with
@@ -825,7 +823,7 @@ Push: 9b2b59c..bdfc060 pq-hygiene (doctest fixes). Leak sweep: L1 diff 0 leak-li
 diff), L2 0, lab docs sanitized (). Authored CI pq-pinning.yml clean.
 
 
-## Doctrine correction (2026-12-05, the maintainer): forks carry the PQ implementation
+## Doctrine correction (2026-12-05): forks carry the PQ implementation
 Lab = personal documentation only. PQ code lives ON the forks:
 - L1 mcg978/tari pq-migration: 9 commits, PQ kernel/fee/era/CI/tests (was already so).
 - L2 mcg978/tari-ootle NEW branch pq-migration @ 890752e: crates/pq_migration (tari_pq_migration)
@@ -833,6 +831,8 @@ Lab = personal documentation only. PQ code lives ON the forks:
   33/33 tests green inside the tari-ootle workspace; added to workspace members.
   GitHub verified serving: raw key.rs 200; branch list shows pq-migration @890752e.
 - The tari-ootle default branch remains development (pristine); pq-migration holds the PQ code.
+
+
 
 
 

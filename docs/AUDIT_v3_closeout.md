@@ -1,10 +1,10 @@
 # Tari PQ Migration — Audit v3 Close-out Report
 Campaign: L1 (tari pq-migration fork) + L2 (tari-ootle) + tari_pq_lab
 Date: 2026-12-05
-Author: mcg978  -- FORK-INTERNAL DOCUMENT, not for the RFC repo
+Author: mcg978  -- fork documentation, not for the RFC repo
 
 ## Scope & method
-Three-gate audit declared by the maintainer:
+Three-gate audit directive:
   G1. Quantum attack no longer possible on the patched surfaces
   G2. No new bugs or security holes introduced by the PQ patch
   G3. Old wallets/nodes migrate without a chain split
