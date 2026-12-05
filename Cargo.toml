@@ -17,6 +17,7 @@ tari_ootle_sr25519 = { path = "../tari_ootle/crates/sr25519" }
 tari_template_lib_types = { path = "../tari_ootle/crates/template_lib_types" }
 rand = "0.10.1"
 rand_core = "0.10.1"
+zeroize = "1.8"
 
 [profile.release]
 opt-level = 3

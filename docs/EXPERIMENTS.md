@@ -559,3 +559,26 @@ Fork TODOs extracted: ceremony kernel-feature flag (burn-commitment precedent);
 registry storage in L1 state (or L2 substate); maturity/grace as consensus
 constants; reveal RPC for migration day; grace interaction with mempool
 re-broadcast windows.
+
+
+## Experiment 13 — Seed-derived PQ keys (CipherSeed model) (DONE, lab, 7/7; 46 lib total)
+
+Hole (audit #5): Falcon sk is NOT seed-derivable -> a PQ key file breaks the
+one-mnemonic backup model (user-error fund loss class). ML-DSA is seed-native:
+FIPS 204 ML-DSA.KeyGen_internal(xi) deterministically expands a 32-byte seed
+into the full keypair (ml-dsa 0.1.2: SigningKey::from_seed / KeyExport::to_bytes
+-> Seed; verified against crate source before coding).
+
+Derivation discipline (mirrors cipher_seed.rs argon2 branch pattern):
+  pq_sk = KeyGen_internal( H256(branch="tari.pq.seed.v1\0\0" || entropy || index_le) )
+- per-index keys (like ECC key branches); deterministic (same entropy+index =>
+  identical keypair across restores); intermediates zeroized.
+- Test set: determinism, per-index split, restore-reproduces-pk, sign/verify with
+  derived key, wire roundtrip of derived pk (pk_bytes -> PqPubKey::from_bytes),
+  entropy sensitivity, two-wallets-one-entropy determinism.
+
+Fork TODOs: CipherSeed argon2 branch (label "pq_seed_v1", argon2_salt domain-
+separated like the existing salt path) instead of the lab's plain Blake2b;
+key_manager::PqKeyManagerInterface mirroring TransactionKeyManagerInterface;
+seed-recovery vectors committed as consensus fixtures. Falcon stays node-side
+only (registry), never mnemonic-derived.

@@ -943,6 +943,7 @@ dependencies = [
  "tari_ootle_sr25519",
  "tari_template_lib_types",
  "tari_utilities",
+ "zeroize",
 ]
 
 [[package]]
