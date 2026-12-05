@@ -96,4 +96,4 @@ Lab: github.com/mcg978/tari-pq-lab 92d1eda, f0530e8 (+ exp12-14)
 - H7 closed (exp16, this round); BP+ PQ replacement remains future work — the single
   open research item in the entire hole ledger.
 - Leak audit (2026-12-05): L1 our-diff 0 leak lines, L2 commits 0, lab docs sanitized
-  (), authored CI pq-pinning.yml clean — no local paths/tokens/campaign strings.
+  docs sanitized, authored CI pq-pinning.yml clean — no local paths/tokens/campaign strings.

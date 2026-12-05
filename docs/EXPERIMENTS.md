@@ -798,7 +798,7 @@ domain tag "tari.pq.nodeid.v1\0" (constant length) + schnorrkel context "tari.pq
 - rationale: H7 was DoS-class (eclipse), not fund-touching; cert is advisory metadata in
   phase 1, can gate handshakes in a later era (transport, not consensus)
 - bins l2_auth_hybrid/integration_block migrated to the H4 AuthSurface API (pre-existing drift)
-Lab total: 63/63 (was 57/57). Commit  on mcg978/tari-pq-lab main.
+Lab total: 63/63 (was 57/57). On mcg978/tari-pq-lab main.
 PATCH_PLAN: H1-H8 now ALL CLOSED (H7 = exp16) except H2b (confidentiality-tier, research
 open problem, BP+/BDLOP — outside this campaign's scope; tracked in RFC-0206 §8.4).
 
@@ -820,7 +820,7 @@ Result: 56 crates OK first pass; 4 flagged:
   GREEN (RC=0, all targets). Environmental.
 FINAL effective matrix: ALL GREEN (load artifacts excluded, attribution recorded).
 Push: 9b2b59c..bdfc060 pq-hygiene (doctest fixes). Leak sweep: L1 diff 0 leak-lines (our 17-file
-diff), L2 0, lab docs sanitized (). Authored CI pq-pinning.yml clean.
+diff), L2 0, lab docs sanitized. Authored CI pq-pinning.yml clean.
 
 
 ## Doctrine correction (2026-12-05): forks carry the PQ implementation
