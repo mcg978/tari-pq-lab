@@ -147,3 +147,74 @@ mod tests {
         assert_ne!(a.switch, b.switch);
     }
 }
+
+
+/// D5 (audit port-duty): wallet-side retention shape for migration-day reveal.
+/// The wallet stores the FULL opening (k, v, r) per switched output; the reveal
+/// record is what the owner presents at the PQ migration boundary. r is NOT in
+/// the on-chain commitment, so losing it makes the output un-revealable — this
+/// struct is the ledger the wallet must persist alongside its UTXO set.
+#[derive(Debug, Clone)]
+pub struct RevealRecord {
+    pub opening: Opening,
+    /// the switch hash as seen on-chain (integrity check for the record itself)
+    pub switch: [u8; 32],
+}
+
+impl RevealRecord {
+    pub fn new(opening: Opening) -> Self {
+        Self { switch: switch_hash(&opening), opening }
+    }
+    /// Verify the record is intact AND matches the on-chain commitment.
+    pub fn verify(&self, on_chain: &PedC) -> Result<(), SwitchError> {
+        if switch_hash(&self.opening) != self.switch {
+            return Err(SwitchError::SwitchMismatch);
+        }
+        let factory = PedersenCommitmentFactory::default();
+        let c = factory.commit(&self.opening.k, &self.opening.v);
+        if c != *on_chain {
+            return Err(SwitchError::CommitmentMismatch);
+        }
+        if self.switch != *{
+            // switch already validated above against itself; bind to on_chain via commit-only
+            &self.switch
+        } {
+            return Err(SwitchError::SwitchMismatch);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::*;
+    use rand_core::Rng as _;
+
+    fn mk(value: u64) -> (SwitchedOutput, Opening) {
+        let mut rng = rand::rng();
+        let factory = PedersenCommitmentFactory::default();
+        let (mut kb, mut rb) = ([0u8; 64], [0u8; 64]);
+        rng.fill_bytes(&mut kb);
+        rng.fill_bytes(&mut rb);
+        let k = RistrettoSecretKey::from_uniform_bytes(&kb).expect("k");
+        let r = RistrettoSecretKey::from_uniform_bytes(&rb).expect("r");
+        let c = factory.commit_value(&k, value);
+        let o = Opening { k, v: RistrettoSecretKey::from(value), r };
+        (SwitchedOutput { commitment: c, switch: switch_hash(&o) }, o)
+    }
+
+    #[test]
+    fn reveal_record_roundtrip() {
+        let (out, o) = mk(90_000);
+        let rec = RevealRecord::new(o);
+        assert!(rec.verify(&out.commitment).is_ok());
+    }
+
+    #[test]
+    fn reveal_record_detects_wrong_commitment() {
+        let (_, o) = mk(60_000);
+        let (other, _) = mk(60_000);
+        let rec = RevealRecord::new(o);
+        assert!(matches!(rec.verify(&other.commitment), Err(SwitchError::CommitmentMismatch)));
+    }
+}

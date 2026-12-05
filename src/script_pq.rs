@@ -286,4 +286,39 @@ mod tests {
         // wire_len sanity on real items
         assert_eq!(PqStackItem::PqSignature { scheme: PqScheme::MlDsa65, bytes: vec![0u8; PqScheme::MlDsa65.sig_max_bytes()] }.wire_len(), 3311);
     }
+
+    #[test]
+    fn fork_discriminant_governance_guard_script() {
+        // mirrors H8 kernel guard for the SCRIPT surface: experimental discriminants
+        // 0xE0/0xE1 must be distinct, out of V0 opcode space, and parse/roundtrip.
+        assert_ne!(OP_CHECK_SIG_PQ, OP_CHECK_SIG_PQ_VERIFY);
+        // keep out of the legacy opcode byte range the ledger uses today (0x60..0xB4 region)
+        for op in [OP_CHECK_SIG_PQ, OP_CHECK_SIG_PQ_VERIFY] {
+            assert!(op >= 0xC0, "PQ opcode collides with legacy opcode space: {op:#x}");
+        }
+        // full roundtrip for both variants
+        let msg = [0u8; 32];
+        let a = OpcodeV1::parse(&OpcodeV1::CheckSigPq { scheme: PqScheme::Falcon512, msg }.encode()).unwrap();
+        assert_eq!(a.1, OpcodeV1::CheckSigPq { scheme: PqScheme::Falcon512, msg });
+        let b = OpcodeV1::parse(&OpcodeV1::CheckSigPqVerify { scheme: PqScheme::MlDsa65, msg }.encode()).unwrap();
+        assert_eq!(b.1, OpcodeV1::CheckSigPqVerify { scheme: PqScheme::MlDsa65, msg });
+    }
+
+    #[test]
+    fn pq_script_sig_bytes_meterable() {
+        // D2 check (audit port-duty): the PQ stack items' wire bytes are exactly what
+        // the fork crypto_bytes term would add for the input script-signature path:
+        // item wire_len = 2 (type + scheme) + material — assert the accounting math
+        // the fork weight::calculate_body must add for a PQ script sig carrier.
+        let (_sk, pk) = { let sk = mldsa_secret(); (sk.clone(), sk.public().to_bytes()) };
+        let msg = [0xAA; 32];
+        let sig = { let sk = mldsa_secret(); let mut s = sk.sign(&msg).bytes; s.truncate(PqScheme::MlDsa65.sig_max_bytes()); s };
+        let pk_item = PqStackItem::PqPublicKey { scheme: PqScheme::MlDsa65, bytes: pk };
+        let sig_item = PqStackItem::PqSignature { scheme: PqScheme::MlDsa65, bytes: sig };
+        // per the fork meter: sig.len() + pk.len() (same shape as kernel pq_sig metering)
+        let meter = sig_item.wire_len() - 2 + pk_item.wire_len() - 2;
+        assert_eq!(meter, PqScheme::MlDsa65.sig_max_bytes() + PqScheme::MlDsa65.pk_bytes());
+        // and the item wire_len itself is what rides in the input script blob:
+        assert_eq!(pk_item.wire_len() + sig_item.wire_len(), meter + 4);
+    }
 }

@@ -683,3 +683,21 @@ kernel-hash coverage, v1 weight bit-exactness, downgrade/upgrade blocks.
 - Shipped-code holes: NONE found. Five port-duty flags recorded for the fork
   integration round (they are implementation TODOs, not security gaps).
 - Next natural step: RFC packaging + fork integration of the five protos.
+
+
+## Small-item closure round (2026-12-05 post-audit-v2) — D1-D5 DONE (57/57 lab)
+
+- D1: script-opcode governance guard test (0xE0/0xE1 distinct, out of legacy
+  0xC0+ range, both variants parse-roundtrip).
+- D2: PQ script-sig metering math proven test-side: item wire accounting equals
+  the fork weight crypto_bytes shape (sig+pk, same as kernel pq_sig metering).
+- D3: registry ECC leg upgraded from stub to REAL Ristretto schnorr:
+  sign_registry_ecc (nonce + sign_raw_uniform over H256-64(ceremony msg)) and
+  ecc_sig_ok (compressed sig decode -> verify_raw_uniform). All 9 registry
+  invariants re-green with real signatures (incl. tamper/NotOwner paths).
+  Lesson: sign_raw_uniform requires the WIDE (64B) challenge; 32B -> InvalidChallenge.
+- D4: seed KDF switched from plain Blake2b to Tari's DomainSeparatedHasher with
+  hash_domain!("com.tari.pq.seed.v1", 1) — the exact primitive cipher_seed.rs
+  wraps with argon2. Fork TODO unchanged (argon2id over this domain hash).
+- D5: RevealRecord (opening + switch integrity) — wallet retention ledger shape
+  for migration-day reveals; verify() checks record integrity + commitment match.

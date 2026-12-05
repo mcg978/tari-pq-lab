@@ -23,9 +23,14 @@
 //!   I7 registry query returns (key, state) with state in {Pending, Active, Retiring, Dead}
 //!   I8 commitment binding: revealed pk must match stored commitment
 
+use tari_crypto::keys::PublicKey as _;
+use tari_crypto::keys::SecretKey as _;
+use tari_crypto::tari_utilities::hex::Hex as _;
+use tari_utilities::ByteArray as _;
+use tari_crypto::ristretto::{RistrettoPublicKey, RistrettoSchnorr, RistrettoSecretKey};
 use crate::pq::pubkey::PqPubKey;
 use crate::pq::scheme::PqScheme;
-use blake2::{Blake2b, Digest};
+use blake2::{Blake2b, Blake2b512, Digest};
 
 pub const REGISTER_DOMAIN: &[u8] = b"tari.pq.reg.v1\0\0";
 pub const REVOKE_DOMAIN: &[u8] = b"tari.pq.revoke.v1\0";
@@ -93,6 +98,22 @@ pub enum CeremonyTx {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PqSigBytes(pub Vec<u8>);
 
+/// Registry ECC signer (lab): nonce + raw-uniform over H256(msg). The account
+/// owner wallet runs this; the registry verifies via ecc_sig_ok.
+pub fn sign_registry_ecc(sk: &RistrettoSecretKey, msg: &[u8]) -> Vec<u8> {
+    use rand_core::Rng as _;
+    let challenge = ecc_challenge(msg);
+    let mut nonce_bytes = [0u8; 64];
+    rand::rng().fill_bytes(&mut nonce_bytes);
+    let nonce = RistrettoSecretKey::from_uniform_bytes(&nonce_bytes).expect("nonce");
+    let sig = RistrettoSchnorr::sign_raw_uniform(sk, nonce, &challenge).expect("ecc sign");
+    let mut wire = Vec::with_capacity(64);
+    use tari_utilities::ByteArray as _;
+    wire.extend_from_slice(sig.get_public_nonce().as_bytes());
+    wire.extend_from_slice(sig.get_signature().as_bytes());
+    wire
+}
+
 /// The registry, driven at block heights.
 #[derive(Debug, Default)]
 pub struct PqKeyRegistry {
@@ -118,10 +139,41 @@ pub struct Entry {
     pub previous: Option<(Vec<u8>, u64)>,
 }
 
-fn ecc_sig_ok(ecc_pk: &str, sig: &[u8], msg: &[u8]) -> bool {
-    // Lab stand-in for the ECC leg: signature length + nonzero check (the real
-    // EccOnly verify is upstream Ristretto schnorr — covered by exp7/audit).
-    !sig.is_empty() && sig.len() == 64 && !ecc_pk.is_empty() && msg.len() >= 32
+/// D3 fix (audit port-duty): real Ristretto schnorr verification of the ECC leg
+/// over the domain-separated challenge H256(dom || msg). Wire form = compressed
+/// (nonce 32 || scalar 32). Signer side: sign_registry_ecc() below.
+fn ecc_sig_ok(ecc_pk: &RistrettoPublicKey, sig: &[u8], msg: &[u8]) -> bool {
+    use tari_crypto::tari_utilities::ByteArray;
+    if sig.len() != 64 {
+        return false;
+    }
+    let challenge = ecc_challenge(msg);
+    match <[u8; 32]>::try_from(&sig[32..]) {
+        Ok(scalar) => {
+            let s = RistrettoSecretKey::from_canonical_bytes(&scalar).expect("canonical scalar");
+            let nonce = RistrettoPublicKey::from_hex(&hex_encode(&sig[..32]));
+            match nonce {
+                Ok(n) => {
+                    let uncompressed = RistrettoSchnorr::new(n, s);
+                    uncompressed.verify_raw_uniform(ecc_pk, &challenge)
+                },
+                Err(_) => false,
+            }
+        },
+        Err(_) => false,
+    }
+}
+
+fn hex_encode(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn ecc_challenge(msg: &[u8]) -> Vec<u8> {
+    // wide challenge: sign_raw_uniform requires WIDE_REDUCTION_LEN (64 B for Ristretto)
+    use blake2::digest::consts::U64;
+    let mut h = Blake2b::<U64>::new();
+    h.update(msg);
+    h.finalize().to_vec()
 }
 
 fn pq_sig_ok(scheme: PqScheme, pk_bytes: &[u8], sig: &[u8], msg: &[u8]) -> bool {
@@ -163,7 +215,7 @@ impl PqKeyRegistry {
         &mut self,
         height: u64,
         tx: CeremonyTx,
-        ecc_pk: &str,
+        ecc_pk: &RistrettoPublicKey,
     ) -> Result<PqKeyState, RegistryError> {
         let h = txid(&tx);
         if self.seen_txids.contains(&h) {
@@ -257,7 +309,7 @@ impl PqKeyRegistry {
         &mut self,
         height: u64,
         tx: CeremonyTx,
-        ecc_pk: &str,
+        ecc_pk: &RistrettoPublicKey,
     ) -> Result<PqKeyState, RegistryError> {
         let h = txid(&tx);
         if self.seen_txids.contains(&h) {
@@ -310,15 +362,26 @@ mod tests {
         a
     }
 
+    fn owner() -> (RistrettoSecretKey, RistrettoPublicKey) {
+        owner_key()
+    }
+
     fn acc2() -> [u8; 32] {
         let mut a = [0u8; 32];
         a[0] = 0xBB;
         a
     }
 
-    const ECC_PK: &str = "ecc-owner-A";
+    fn owner_key() -> (RistrettoSecretKey, RistrettoPublicKey) {
+        use rand_core::Rng as _;
+        let mut b = [0u8; 64];
+        rand::rng().fill_bytes(&mut b);
+        let sk = RistrettoSecretKey::from_uniform_bytes(&b).expect("scalar");
+        let pk = RistrettoPublicKey::from_secret_key(&sk);
+        (sk, pk)
+    }
 
-    fn reg_tx(account: [u8; 32], pk: &[u8], salt: [u8; 16]) -> CeremonyTx {
+    fn reg_tx(owner_sk: &RistrettoSecretKey, account: [u8; 32], pk: &[u8], salt: [u8; 16]) -> CeremonyTx {
         let commitment = commitment32(REGISTER_DOMAIN, pk, &salt);
         let mut msg = Vec::new();
         msg.extend_from_slice(REGISTER_DOMAIN);
@@ -327,7 +390,7 @@ mod tests {
         msg.extend_from_slice(&commitment);
         CeremonyTx::Register {
             account,
-            ecc_sig: vec![1u8; 64],
+            ecc_sig: sign_registry_ecc(owner_sk, &msg),
             scheme: PqScheme::MlDsa65,
             pk: pk.to_vec(),
             salt,
@@ -336,11 +399,12 @@ mod tests {
 
         #[test]
     fn i1_register_then_mature_then_usable() {
+        let (owner_sk, owner_pk) = owner();
         let sk = mldsa_secret();
         let pk = sk.public().to_bytes();
         let mut reg = PqKeyRegistry::new();
-        let tx = reg_tx(acc(), &pk, [9u8; 16]);
-        let st = reg.apply_register(0, tx, ECC_PK).unwrap();
+        let tx = reg_tx(&owner_sk, acc(), &pk, [9u8; 16]);
+        let st = reg.apply_register(0, tx, &owner_pk).unwrap();
         assert_eq!(st, PqKeyState::Pending { since: 0 });
         // before maturity: unusable (I3)
         assert!(reg.usable_key(&acc(), 2, RegistryParams::Lab).is_none());
@@ -348,43 +412,43 @@ mod tests {
         let (_, active) = reg.usable_key(&acc(), 10, RegistryParams::Lab).unwrap();
         assert!(active);
     }
-
     #[test]
     fn i2_same_pk_two_accounts_rejected() {
+        let (owner_sk, owner_pk) = owner();
         let sk = mldsa_secret();
         let pk = sk.public().to_bytes();
         let mut reg = PqKeyRegistry::new();
         let salt = [1u8; 16];
-        reg.apply_register(0, reg_tx(acc(), &pk, salt), ECC_PK).unwrap();
-        let e = reg.apply_register(0, reg_tx(acc2(), &pk, salt), ECC_PK).unwrap_err();
+        reg.apply_register(0, reg_tx(&owner_sk, acc(), &pk, salt), &owner_pk).unwrap();
+        let e = reg.apply_register(0, reg_tx(&owner_sk, acc2(), &pk, salt), &owner_pk).unwrap_err();
         assert_eq!(e, RegistryError::PkBoundElsewhere);
         // same account re-registering same pk with a NEW salt (fresh commitment) = new ceremony
-        reg.apply_register(1, reg_tx(acc(), &pk, [2u8; 16]), ECC_PK).unwrap();
+        reg.apply_register(1, reg_tx(&owner_sk, acc(), &pk, [2u8; 16]), &owner_pk).unwrap();
     }
-
     #[test]
     fn i3_use_before_mature_rejected() {
+        let (owner_sk, owner_pk) = owner();
         let sk = mldsa_secret();
         let pk = sk.public().to_bytes();
         let mut reg = PqKeyRegistry::new();
-        reg.apply_register(5, reg_tx(acc(), &pk, [2u8; 16]), ECC_PK).unwrap();
+        reg.apply_register(5, reg_tx(&owner_sk, acc(), &pk, [2u8; 16]), &owner_pk).unwrap();
         assert!(reg.usable_key(&acc(), 6, RegistryParams::Lab).is_none());
         reg.tick(9, RegistryParams::Lab); // 9-5=4 >= mature 4
         assert!(reg.usable_key(&acc(), 9, RegistryParams::Lab).is_some());
     }
-
     #[test]
     fn i4_rotation_old_key_honored_through_grace_then_dead() {
+        let (owner_sk, owner_pk) = owner();
         let sk1 = mldsa_secret();
         let pk1 = sk1.public().to_bytes();
         let sk2 = mldsa_secret();
         let pk2 = sk2.public().to_bytes();
         let mut reg = PqKeyRegistry::new();
-        reg.apply_register(0, reg_tx(acc(), &pk1, [3u8; 16]), ECC_PK).unwrap();
+        reg.apply_register(0, reg_tx(&owner_sk, acc(), &pk1, [3u8; 16]), &owner_pk).unwrap();
         reg.tick(10, RegistryParams::Lab);
         assert!(reg.usable_key(&acc(), 10, RegistryParams::Lab).is_some());
         // rotate at 20
-        reg.apply_register(20, reg_tx(acc(), &pk2, [4u8; 16]), ECC_PK).unwrap();
+        reg.apply_register(20, reg_tx(&owner_sk, acc(), &pk2, [4u8; 16]), &owner_pk).unwrap();
         // new key pending; OLD key still honored? Our model: new entry replaces account entry
         // with Pending; previous chain honors old key through grace.
         // usable during grace window refers to retiring key:
@@ -395,28 +459,31 @@ mod tests {
         // new key matured at 24
         assert!(reg.usable_key(&acc(), 25, RegistryParams::Lab).is_some());
     }
-
     #[test]
     fn i5_replay_same_tx_rejected() {
+        let (owner_sk, owner_pk) = owner();
         let sk = mldsa_secret();
         let pk = sk.public().to_bytes();
         let mut reg = PqKeyRegistry::new();
-        let tx = reg_tx(acc(), &pk, [5u8; 16]);
-        reg.apply_register(0, tx.clone(), ECC_PK).unwrap();
-        assert_eq!(reg.apply_register(1, tx, ECC_PK).unwrap_err(), RegistryError::Replay);
+        let tx = reg_tx(&owner_sk, acc(), &pk, [5u8; 16]);
+        reg.apply_register(0, tx.clone(), &owner_pk).unwrap();
+        assert_eq!(reg.apply_register(1, tx, &owner_pk).unwrap_err(), RegistryError::Replay);
     }
-
     #[test]
     fn i6_revoke_requires_dual_while_pq_active() {
+        let (owner_sk, owner_pk) = owner();
         let wallet_sk = mldsa_secret();
         let pk = wallet_sk.public().to_bytes();
         let mut reg = PqKeyRegistry::new();
-        reg.apply_register(0, reg_tx(acc(), &pk, [6u8; 16]), ECC_PK).unwrap();
+        reg.apply_register(0, reg_tx(&owner_sk, acc(), &pk, [6u8; 16]), &owner_pk).unwrap();
         reg.tick(10, RegistryParams::Lab);
         // revoke WITHOUT pq sig -> rejected while PQ key is Active
-        let plain = CeremonyTx::Revoke { account: acc(), ecc_sig: vec![1u8; 64], pq_sig: None };
+        let mut rmsg = Vec::new();
+        rmsg.extend_from_slice(REVOKE_DOMAIN);
+        rmsg.extend_from_slice(&acc());
+        let plain = CeremonyTx::Revoke { account: acc(), ecc_sig: sign_registry_ecc(&owner_sk, &rmsg), pq_sig: None };
         assert_eq!(
-            reg.apply_revoke(11, plain, ECC_PK).unwrap_err(),
+            reg.apply_revoke(11, plain, &owner_pk).unwrap_err(),
             RegistryError::RevocationNeedsDual
         );
         // revoke WITH pq sig -> dead
@@ -424,29 +491,29 @@ mod tests {
         msg.extend_from_slice(REVOKE_DOMAIN);
         msg.extend_from_slice(&acc());
         let sig = wallet_sk.sign(&msg).bytes;
-        let dual = CeremonyTx::Revoke { account: acc(), ecc_sig: vec![1u8; 64], pq_sig: Some(PqSigBytes(sig)) };
-        let out = reg.apply_revoke(12, dual, ECC_PK).unwrap();
+        let dual = CeremonyTx::Revoke { account: acc(), ecc_sig: sign_registry_ecc(&owner_sk, &rmsg), pq_sig: Some(PqSigBytes(sig)) };
+        let out = reg.apply_revoke(12, dual, &owner_pk).unwrap();
         assert_eq!(out, PqKeyState::Dead);
         assert!(reg.usable_key(&acc(), 12, RegistryParams::Lab).is_none());
     }
-
     #[test]
     fn i8_reveal_binding() {
+        let (owner_sk, owner_pk) = owner();
         let sk = mldsa_secret();
         let pk = sk.public().to_bytes();
         let mut reg = PqKeyRegistry::new();
-        reg.apply_register(0, reg_tx(acc(), &pk, [7u8; 16]), ECC_PK).unwrap();
+        reg.apply_register(0, reg_tx(&owner_sk, acc(), &pk, [7u8; 16]), &owner_pk).unwrap();
         reg.verify_reveal(&acc(), &pk, &[7u8; 16]).unwrap();
         let e = reg.verify_reveal(&acc(), &pk, &[8u8; 16]).unwrap_err();
         assert_eq!(e, RegistryError::CommitmentMismatch);
     }
-
     #[test]
     fn falcon_scheme_register_usable() {
+        let (owner_sk, owner_pk) = owner();
         let sk = falcon_secret();
         let pk = sk.public().to_bytes();
         let mut reg = PqKeyRegistry::new();
-        reg.apply_register(0, reg_tx(acc(), &pk, [8u8; 16]), ECC_PK).unwrap();
+        reg.apply_register(0, reg_tx(&owner_sk, acc(), &pk, [8u8; 16]), &owner_pk).unwrap();
         reg.tick(10, RegistryParams::Lab);
         assert!(reg.usable_key(&acc(), 10, RegistryParams::Lab).is_some());
     }

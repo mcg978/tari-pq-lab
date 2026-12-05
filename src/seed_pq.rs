@@ -20,7 +20,14 @@ use crate::pq::scheme::PqScheme;
 use blake2::{Blake2b, digest::consts::U32, Digest};
 use ml_dsa::{MlDsa65, SigningKey, KeyInit, KeyExport};
 use ml_dsa::signature::Keypair as _;
+use tari_crypto::hashing::DomainSeparatedHasher;
 use zeroize::Zeroize;
+
+// D4 (audit port-duty): Tari's domain-separated hasher — the SAME primitive the
+// fork's CipherSeed branch uses (argon2 wraps THIS domain hash as salt; see
+// cipher_seed.rs::derive_keys). Fork TODO: argon2id (OWASP params) over this
+// domain-hash before feeding ML-DSA's seed.
+tari_crypto::hash_domain!(PqSeedDomain, "com.tari.pq.seed.v1", 1);
 
 pub const PQ_SEED_BRANCH: &[u8] = b"tari.pq.seed.v1\0\0";
 
@@ -31,11 +38,13 @@ pub struct PqSeedError;
 /// Fork form: CipherSeed::entropy -> argon2(domain, salt=salt_field) -> branch hash.
 /// Lab form mirrors the *discipline* with Blake2b-256 over (entropy, branch, index).
 pub fn derive_pq_seed(entropy: &[u8; 32], index: u64) -> [u8; 32] {
-    let mut h = Blake2b::<U32>::new();
-    h.update(PQ_SEED_BRANCH);
-    h.update(entropy);
-    h.update(&index.to_le_bytes());
-    h.finalize().into()
+    let h = DomainSeparatedHasher::<Blake2b<U32>, PqSeedDomain>::new_with_label("pq_seed")
+        .chain(entropy)
+        .chain(&index.to_le_bytes())
+        .finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(h.as_ref());
+    out
 }
 
 /// Full derivation: entropy+index -> ML-DSA65 signing key (deterministic).
