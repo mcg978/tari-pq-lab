@@ -263,6 +263,27 @@ What a PQ-ready wallet does per outgoing transaction:
    Falcon-512 is *not* seed-derivable (its secret key is not a 32-byte expansion) —
    the recorded recommendation is ML-DSA wallet-side, Falcon node/registry-side, so
    no second backup flow ever reaches end users.
+
+   **Why not Falcon-512 for everything?** Its wire metrics dominate (653 B sig vs
+   3,309 B; 56 µs verify, faster than today's Schnorr), so a Falcon-only design is
+   tempting — but that trades three wallet-side costs for a size saving nodes don't
+   need, because nodes already run Falcon in this design:
+   (a) *Backup safety* — the Falcon sk cannot be expanded from a seed (FIPS-204
+   ML-DSA keygen is deterministic from 32 bytes), so Falcon wallets require a second
+   secret file alongside the mnemonic — the classic user-error fund-loss vector;
+   (b) *Implementation assurance* — the available Falcon implementation is the
+   PQClean reference build, **archived (unmaintained) since 2026-06** and not
+   constant-time: signing timing on a wallet PC correlates with the secret key. On
+   verifiers this is harmless (no secrets held); on wallets it is a real channel.
+   ML-DSA-65 ships as a maintained pure-Rust RustCrypto crate. The production answer
+   for Falcon (hardened AVX2 builds in a maintained crate) does not exist today;
+   (c) *Security margin* — Falcon-512 is NIST category I; ML-DSA-65 is category III,
+   double the margin for the keys that move user money.
+   Cost paid by wallets for choosing ML-DSA: 2.2 ms sign (~12× Schnorr) and 3,309 B
+   sigs — no throughput requirement exists wallet-side; the bytes are fee-metered
+   transparently (Change 1). If a maintained constant-time Falcon wallet stack
+   appears, the registry turns switching into a scheduling decision (one scheme
+   byte), not a rewrite (that is the point of R2).
 2. **Dual-sign each kernel:** the ECC excess signature exactly as today, plus the PQ
    signature over `tari.pq.kernel\0\0 || kernel_challenge`, attached as
    `pq_sig { scheme, signature, public_key }`. The PQ public key rides in the kernel
