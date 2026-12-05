@@ -836,3 +836,16 @@ Lab = personal documentation only. PQ code lives ON the forks:
 
 
 
+## CI security-audit round (2026-12-05): 'Security audit - daily' red -> fixed
+Diagnosis: upstream's own scheduled workflow, failing on PRE-EXISTING upstream vulns
+(present in pristine development lockfile): RUSTSEC-2026-0626 snow 0.9.6 (Noise handshake
+rollback, unauth DoS / potential encrypted pubkey leak) + RUSTSEC-2026-0620 curve25519-dalek
+AVX-512 backend scalar-mul bug (4.1.3 and 5.0.0 copies present). Our PQ crates
+(pqcrypto-*) are flagged WARNING-level only ('unmaintained: PQClean archived 2026-06') —
+warnings do not fail the audit policy (same policy tolerates bincode unmaintained in root).
+Fix commit fae61aced on pq-migration: snow->0.9.7 (wire-compatible), dalek 5.0.0->5.1.0;
+the remaining dalek 4.1.3 is pinned transitively by ed25519-dalek 2.x/monero/pgp (no 5.x
+releases; consumers don't enable AVX-512 simd_backend) -> reviewed ignore entry in
+.cargo/audit.toml following upstream's ignore policy (rationale + re-review date).
+Local cargo-audit: 0 vulnerabilities across root + both excluded ledger lockfiles.
+CI re-run dispatched (Cargo.lock path filter triggers on push); verification pending run.
