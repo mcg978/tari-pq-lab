@@ -275,6 +275,106 @@ amend, remote had only our own prior push).
 ### Next (Stage C)
 L2 test dapp + migration rehearsal on localnet Ootle; wallet-side dual-sig sweep.
 
+## Stage C progress — L2 stack binaries (DONE), swarm launch pending
+
+### Binary builds (release, tari-target-ootle)
+tari_validator_node 83.2 MB | tari_ootle_walletd 61.8 MB | tari_indexer 70.6 MB
+| tari_swarm_daemon 15.6 MB | tari_ootle_wallet_cli 11.8 MB. Built
+--no-default-features (web_ui requires pnpm - absent; metrics optional).
+
+### Build-script walls cleared (this stage)
+1. **pnpm missing** -> web UI build scripts fail (warnings, build continues).
+   Bypass: --no-default-features.
+2. **tari_template_builtin build.rs nested-cargo DEADLOCK** (5 h lost): with
+   CARGO_TARGET_DIR overridden, the build script spawns `cargo build --target
+   wasm32-unknown-unknown` which inherits the same CARGO_TARGET_DIR and waits on
+   the parent's lock forever (0 rustc processes, both cargos futex_do_wait).
+   FIX (our fork patch): build.rs now env_remove("CARGO_TARGET_DIR"/"CARGO_BUILD_TARGET_DIR")
+   so the nested wasm build uses <template>/target locally. 39-way parallel
+   rustc confirmed immediately after. ALSO REQUIRED: rust wasm toolchain -
+   dnf install rust-std-static-wasm32-unknown-unknown + lld (wasm-ld at /usr/bin).
+3. **wasm-opt-sys (binaryen) link failure**: undefined reference to
+   llvm::sys::fs::detail::directory_iterator_destruct (GCC 16.2 fc44 vs pinned
+   binaryen's vendored LLVM C++ sources; DWARFUnit.cpp TUs). FIX: walletd
+   wasm-opt dep -> default-features = false (drops dwarf feature + LLVM DWARF
+   TUs); wasm-opt optimization still functions for core passes.
+4. **-lsqlite3 missing** (indexer): dnf install sqlite-devel.
+
+### Swarm config
+/home/mcg/tari-ootle-swarm/config.toml - every executable path pointed at our
+PQ-patched L1 binaries (tari-target/debug) + built L2 binaries; LocalNet;
+hermetic instances 1x. Launch next.
+
+## Stage C — LIVE L2 STACK + TEST DAPP ON PQ-ANCHORED CHAIN (DONE, end-to-end verified)
+
+### Swarm launch walls (sequenced fixes, all verified live)
+5. **Walletd OS keyring**: "Secret Service: no result found" — headless host, no keyring
+   daemon. Bypass: env OOTLE_WALLETD_KEYRING_PASSWORD=... per instance
+   (swarm config envs = [["KEY","VAL"]] TUPLE form; string form breaks TOML parse).
+6. **Auth 401 despite auth=none**: swarm sets authentication="none" but cookie_auth=false
+   -> no cookie file, and check_auth still demands a bearer. Fix via swarm instance
+   settings args = "-pootle_wallet_daemon.cookie_auth=true" -> writes <base>/.cookie
+   (46 B, mode 600) on startup. CLI: use cookie content as Bearer token.
+7. **Create-key step** ran fine under keyring env; validator registration tx persisted
+   on L1 from first run. On restart `is_registered()` checks EPOCH membership (not
+   registration state) -> false right after restart -> swarm re-submits -> node 400
+   "already registered" -> "process manager crashed". Fix: skip_registration = true.
+8. **swarm config gotchas**: envs are vec of PAIRS; per-instance [instances.settings]
+   duplicate-table errors -> use inline `settings = { args = "..." }`; the swarm
+   process-definitions expose WALLET_DAEMON_AUTH_SETTINGS_KEY ("wallet_daemon_auth"),
+   ARGS_SETTINGS_KEY ("args"), OVERRIDE_KEYRING_PASSWORD_SETTINGS_KEY.
+
+### Live stack result
+- swarm3/7 logs: node+wallet+miner (L1: our PQ-patched fee/kernel build) ->
+  validator node + indexer + wallet daemon (L2) all 🟢.
+- "🟢 All validator nodes are active at base layer height 23" — L2 committee
+  anchored on OUR L1 fork via real L1 registration tx (fee_per_gram=10).
+- get_epoch_manager_stats: epoch 3, is_valid true, start_epoch 2; consensus
+  Running; L2 height 24 -> 27 -> 78 -> 104 -> 162 while we worked (empty-ish
+  blocks still produced by 1-node committee at difficulty floor).
+- L1 wallet funded by swarm mining: 369,253,243,030 uT available (log line).
+
+### Dapp lifecycle on our published template (ALL steps live-verified)
+a. Account bootstrap: accounts.create is wallet-side ONLY (is_confirmed_on_chain
+   stays false; submit CreateAccount aborts "SubstateNotFound" for its own fee
+   account — chicken-egg). THE faucet path: accounts.create_free_test_coins
+   {account:{Name:"Validator Fees"}, max_fee:5000} -> creates + funds 1,000 TARI
+   from genesis faucet in ONE tx; balance 999,995,664 tTARI (Stealth resource).
+b. Publish: transactions.submit_manifest ONLY (submit_instruction cannot carry
+   blobs). Manifest grammar: `use template_<hex> as Alias;` + `fn main() {...}`;
+   publish_template!(name); blobs = {"name": base64} map; variables = string map
+   parsed by .parse() into typed values; `var!["name"]` binds them (NOT bare).
+   fee_account:{"Name":...}/{"ComponentAddress":...} serde EXACT-case variants.
+c. Wasm gate: engine validator rejects any custom section except `tari_tdef`
+   ("Wasm validation error: Module contains disallowed custom section `name`").
+   Our pure-Python wasm custom-section stripper (keep tari_tdef, drop other
+   custom sections; LEB128 rewrite): 524,196 -> 476,867 B; publish accepted.
+d. Fee quotes: dry-run required_fees 15,305,171 (includes storage); LIVE execution
+   fee billed exactly 15,305,139 (0.0002% diff). Our first live publish ABORTED
+   cleanly (max_fee 30,000 < live 160,047) — rejected BEFORE charging: fees paid 0,
+   vault untouched. Set max_fee above dry-run quote.
+e. Template read-back: VN get_template {template_address:"<hex, NO prefix>"} ->
+   full ABI, 21 functions (create/balance/withdraw/pay_fee/pay_fee_stealth/
+   create_proof_*/approvals), metadata {name, code_size, address}.
+f. First function call ON our template: instantiate via
+   `MyAcct2::create(var_token, None, None, None)` with variables
+   {"owner_token": "nft_0100...00_uuid_<owner-pk>"} (NonFungibleAddress parses
+   from that string form; PUBLIC_IDENTITY_RESOURCE_ADDRESS = 0100...00).
+   DRY-RUN first: required_fees 3,657; created component_c6aadef... with
+   template_address = OUR copy (2d148a56...), owner_rule ByPublicKey(<pk>) —
+   the template's create() extracted the pubkey from the NFA itself.
+   LIVE tx 93f7751ade8... final Accept; events std.vault.pay_fee +
+   std.component.created; get_substate read-back: status Up, template_address
+   2d148a56..., owner_rule ByPublicKey — OUR published wasm IS the running code.
+
+### End-to-end verdict
+PQ-patched L1 fee metering -> L1 wallet/miner -> swarm bridge -> L2 committee
+(validator registered, epoch 3) -> engine -> dapp wasm published + executed +
+read-back — the full Tari PQ migration test rig works on every layer we patched.
+Stages A+B+C closed; remaining: docs/final push (this file), further dapp calls,
+migration rehearsal doc if заказчик wants it.
+
+
 
 
 
