@@ -16,7 +16,7 @@
 use tari_crypto::keys::{PublicKey, SecretKey};
 use tari_crypto::ristretto::{RistrettoPublicKey, RistrettoSecretKey};
 use tari_crypto::tari_utilities::ByteArray as _;
-use tari_pq_lab::auth::{Authorization, AuthSet, CTX};
+use tari_pq_lab::auth::{Authorization, AuthSet, AuthSurface, CTX};
 use tari_pq_lab::kernel::{HybridKernel, KernelVersion};
 use tari_pq_lab::pq::key::{falcon_secret, mldsa_secret};
 use tari_pq_lab::{PqPubKey, PqSecretKey};
@@ -66,8 +66,8 @@ fn validate_block(block: &Block, pk_ecc: &RistrettoPublicKey, pk_pq: &PqPubKey, 
     }
     // L2: every tx's auth set (ECC batch + PQ legs)
     for (ti, tx) in block.txs.iter().enumerate() {
-        let ok_ecc = tx.auth.verify_ecc_batch(msg_l2);
-        let ok_pq = tx.auth.verify_hybrid(msg_l2, pk_pq);
+        let ok_ecc = tx.auth.verify_ecc_batch(AuthSurface::Transaction, msg_l2);
+        let ok_pq = tx.auth.verify_hybrid(AuthSurface::Transaction, msg_l2, pk_pq);
         match (ok_ecc, ok_pq) {
             (true, Ok(true)) => {}
             (false, _) => {

@@ -4,7 +4,7 @@ use std::time::Instant;
 use tari_crypto::keys::{PublicKey, SecretKey};
 use tari_crypto::ristretto::{RistrettoPublicKey, RistrettoSecretKey};
 use tari_crypto::tari_utilities::ByteArray as _;
-use tari_pq_lab::auth::{Authorization, AuthSet, CTX};
+use tari_pq_lab::auth::{Authorization, AuthSet, AuthSurface, CTX};
 use tari_pq_lab::pq::key::falcon_secret;
 use tari_template_lib_types::crypto::{RistrettoPublicKeyBytes, Sr25519SignatureBytes};
 
@@ -43,7 +43,7 @@ fn main() {
     };
     println!(
         "mixed v1+v2+v3 set, ECC batch + PQ serial: {:?}",
-        mixed.verify_hybrid(MSG, &fpk)
+        mixed.verify_hybrid(AuthSurface::Transaction, MSG, &fpk)
     );
     println!();
 
@@ -57,7 +57,7 @@ fn main() {
         .collect();
     let s1 = AuthSet { items: v1_set };
     let start = Instant::now();
-    let ok1 = s1.verify_ecc_batch(MSG);
+    let ok1 = s1.verify_ecc_batch(AuthSurface::Transaction, MSG);
     println!(
         "batch-verify {N} ECC auths (v1 fold):        {:>7.2} ms  ({ok1})",
         start.elapsed().as_secs_f64() * 1e3
