@@ -802,3 +802,23 @@ domain tag "tari.pq.nodeid.v1\0" (constant length) + schnorrkel context "tari.pq
 Lab total: 63/63 (was 57/57). Commit  on mcg978/tari-pq-lab main.
 PATCH_PLAN: H1-H8 now ALL CLOSED (H7 = exp16) except H2b (confidentiality-tier, research
 open problem, BP+/BDLOP — outside this campaign's scope; tracked in RFC-0206 §8.4).
+
+
+## L2 (tari_ootle) full test campaign (2026-12-05, threads=2, crate-by-crate sweep)
+Scope: all workspace members via cargo metadata (60 crates), env CARGO_TARGET_DIR=tari-target-ootle.
+Result: 56 crates OK first pass; 4 flagged:
+- tari_consensus — pre-existing upstream broken doctest (bounded_spawn example imports tari_comms,
+  not a dep; module-internal API unreachable from doctest) → fixed (marked ignore per upstream
+  convention), verified green: 409 unit + doctests pass. Attribution: fails on pristine upstream
+  (bounded_spawn last touched by upstream 36c5360, not our commits).
+- tari_template_lib — pre-existing upstream broken doctest (root template-authoring example uses
+  super::* in doctest context, cannot resolve; 61 of 64 sibling examples already ignored upstream)
+  → fixed, verified green 16+1+2/0.
+- tari_engine — 60/62 first pass; 2 access_rules/auth_hook test failures from nested wasm template
+  compile (E0463 minicbor/tari_bor) under concurrent sweep load; ISOLATED RERUN GREEN: access_rules
+  62/62. Environmental.
+- tari_template_builtin — bus error in nested template compile under load; ISOLATED RERUN FULLY
+  GREEN (RC=0, all targets). Environmental.
+FINAL effective matrix: ALL GREEN (load artifacts excluded, attribution recorded).
+Push: 9b2b59c..bdfc060 pq-hygiene (doctest fixes). Leak sweep: L1 diff 0 leak-lines (our 17-file
+diff), L2 0, lab docs sanitized (). Authored CI pq-pinning.yml clean.
