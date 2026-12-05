@@ -582,3 +582,35 @@ separated like the existing salt path) instead of the lab's plain Blake2b;
 key_manager::PqKeyManagerInterface mirroring TransactionKeyManagerInterface;
 seed-recovery vectors committed as consensus fixtures. Falcon stays node-side
 only (registry), never mnemonic-derived.
+
+
+## Experiment 14 — Switch commitments on outputs (H2a) (DONE, lab, 5/5; 51 lib total)
+
+Hole (audit #4): Pedersen C = kH + vG and BP+ rest on discrete log; a CRQC
+re-opens any commitment to any value and BP+ soundness collapses. Confidential
+amounts die at EC-break; value-opening forgery becomes theft-capable.
+
+Switch commitment implemented over the REAL Tari commit factory
+(tari_crypto PedersenCommitmentFactory::commit_value):
+  S = Blake2s256("tari.pq.switch.v1\0" || ser(k) || ser(v) || ser(r))
+  C = k*H + v*G (r is NOT in C — it exists solely inside the switch hash).
+
+Test results (src/switch_commitment.rs):
+- owner reveal (k, v, r) at migration recomputes C and S -> binding proven.
+- forged value with random opening -> CommitmentMismatch (pre-CRQC).
+- nonce tamper: C unchanged (r not in C) but SwitchMismatch — the joint
+  (k,v,r) hash is the ONLY place r lives, so switch catches what C cannot.
+- same value, different k/r: distinct C, distinct S (value hiding preserved).
+- cross-output reveal rejected.
+
+Post-CRQC property (documented algebra, not simulated): an attacker with a
+dlog oracle re-opens C to v' with matching commitment, but S requires the
+hash preimage of the TRUE opening -> binding survives through the hash.
+What dies at EC-break: value PRIVACY (BP+ soundness); what survives:
+ownership/value BINDING via switch + migration-day reveal.
+
+Fork TODOs: OutputFeatures extension (versioned) carrying switch[32] bytes;
+metering auto-included via features_and_scripts (+2 g at 16 B/g); reveal RPC
+(extend output_manager opening storage to retain r); activation height in
+constants; advisory backfill for outputs created pre-activation (no switch =
+reveal cannot prove binding for them — document as inherited exposure).

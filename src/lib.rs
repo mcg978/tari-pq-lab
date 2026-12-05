@@ -4,6 +4,7 @@ pub mod auth;
 pub mod script_pq;
 pub mod registry;
 pub mod seed_pq;
+pub mod switch_commitment;
 
 pub use pq::key::PqSecretKey;
 pub use pq::pubkey::PqPubKey;
