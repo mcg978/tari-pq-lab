@@ -757,3 +757,30 @@ migration-without-chain-split (genesis-wire compatibility enforced + era model
 UNSCHEDULED-by-default). Residual known items remain only the two DOCUMENTED
 deferrals (H2b confidentiality tier, H7 p2p identity).
 Pushed: c6f213ccd (docs) on pq-migration.
+
+## Stage D — release-built live testchains (2026-12-05)
+Binaries (ALL release): L1 minotari_node/console_wallet/miner from pq-migration @ c6f213ccd;
+L2 validator/indexer/walletd/swarm_daemon/wallet_cli from tari_ootle @ 9b2b59c.
+L1 hermetic localnet: node 18162/18189 tip 5064+; miner Sha3x minting (fee wallet addr =
+wallet1 interactive base58, config fix network="localnet" REQUIRED — esmeralda default overrode CLI);
+wallet gRPC 18163 (wallet1) + 18164 (wallet2).
+T1 PASS node boots hermetic; T2 PASS minting; T3 PASS coinbase->wallet (pending_incoming ~167.6e12 uT);
+T4 PASS one-sided transfer wallet1->wallet2 1.0 T fee 740 uT, wallet2 available_balance = 1,000,000.
+Node gRPC exposure intentionally limited (GetBlocks/SearchKernels/TransactionState denied externally).
+L2 swarm: template 2d148a56… live with 21-fn ABI; accounts.list needs cookie Bearer (401 otherwise —
+AuthSurface enforcement live); account 'Validator Fees' balances 984,686,900 tTARI ( Stealth / conf 0 ).
+Quantum assurance on live chain: V0 wire = upstream (fixtures byte-match, 8ac4eaa6b); fee = crypto_bytes
+metering (740 uT @5fpg/1T vs upstream zero-crypto-billing bug fixed); auth 401 surface enforced.
+Config lesson: miner config lacks `network` key -> defaults esmeralda (CLI -n does not override config);
+miner payment address MUST be dual-format base58 from wallet GetCompleteAddress.
+
+## TIP/RFC round (2026-12-05)
+- AUDIT_v3_closeout.md — three-gate audit report (G1 quantum surface, G2 no-new-bugs ledger with
+  commit SHAs 9f79cae67/8ac4eaa6b/f16839355/c6f213ccd, G3 no-chain-split wire contract).
+- RFC-0206_PostQuantumSignatureRegistry.md — P-TIP-RFC-MT-0206 'Versioned signature-scheme registry
+  and PQ migration path', upstream-template-complete (checked: sections, status-draft.svg, links,
+  SUMMARY.md entry after MT-0205). All cited numbers verified against measured records
+  (1650/3104/6815 tx B; 114/770/709/3426 kernel B; 844,305 stack; 64,956/10,455/2,185 slots; 740 uT live fee).
+- PR bundle staged at /tmp/rfcs_pr (new RFC file + patched SUMMARY.md) ready for a
+  'TIP-XXXX: ...' PR after community feedback.
+
