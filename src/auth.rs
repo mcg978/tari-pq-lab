@@ -8,6 +8,41 @@ use tari_template_lib_types::crypto::{RistrettoPublicKeyBytes, Sr25519SignatureB
 /// Lab signing context (production uses TRANSACTION_SIGNING_CONTEXT domains).
 pub const CTX: SigningContext<'static> = SigningContext::new(b"tari.pq.lab.l2.auth.v1");
 
+/// Per-surface domain separation (H4, audit fix): BOTH legs sign/verify a
+/// surface-tagged message. Cross-surface replay of an authorization fails both
+/// legs. Fork TODO: mirror the surface set from Ootle's TRANSACTION_SIGNING_CONTEXT.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthSurface {
+    Transaction,
+    Registration,
+    Governance,
+}
+
+impl AuthSurface {
+    pub fn tag(self) -> &'static [u8] {
+        match self {
+            AuthSurface::Transaction => b"tari.pq.l2.auth.tx\0",
+            AuthSurface::Registration => b"tari.pq.l2.auth.reg\0",
+            AuthSurface::Governance => b"tari.pq.l2.auth.gov\0",
+        }
+    }
+    pub fn context(self) -> SigningContext<'static> {
+        match self {
+            AuthSurface::Transaction => SigningContext::new(b"tari.pq.lab.l2.auth.tx.v1"),
+            AuthSurface::Registration => SigningContext::new(b"tari.pq.lab.l2.auth.reg.v1"),
+            AuthSurface::Governance => SigningContext::new(b"tari.pq.lab.l2.auth.gov.v1"),
+        }
+    }
+}
+
+/// PQ-leg signed message: tag || msg (constant-length tag, no ambiguity).
+pub fn tag_pq_msg(surface: AuthSurface, msg: &[u8]) -> Vec<u8> {
+    let mut m = Vec::with_capacity(surface.tag().len() + msg.len());
+    m.extend_from_slice(surface.tag());
+    m.extend_from_slice(msg);
+    m
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum AuthVersion {
@@ -83,15 +118,17 @@ impl Authorization {
         n
     }
 
-    /// Single-authorization verification with versioned rules (AND mode in Dual).
-    pub fn verify_one(&self, msg: &[u8], pq_key: &PqPubKey) -> Result<bool, AuthError> {
+    /// Single-authorization verification with versioned rules (AND mode in Dual),
+    /// surface-tagged on BOTH legs (H4).
+    pub fn verify_one(&self, surface: AuthSurface, msg: &[u8], pq_key: &PqPubKey) -> Result<bool, AuthError> {
+        let pq_msg = tag_pq_msg(surface, msg);
         match self.version {
             AuthVersion::EccOnly => {
                 let (sig, pk) = match (&self.ecc_sig, &self.ecc_pk) {
                     (Some(s), Some(p)) => (s, p),
                     _ => return Err(AuthError::MissingEccSig),
                 };
-                Ok(CTX.verify(sig, pk, msg))
+                Ok(surface.context().verify(sig, pk, msg))
             }
             AuthVersion::Dual => {
                 let (sig, pk) = match (&self.ecc_sig, &self.ecc_pk) {
@@ -99,16 +136,16 @@ impl Authorization {
                     _ => return Err(AuthError::MissingEccSig),
                 };
                 let pq_sig = self.pq_sig.as_ref().ok_or(AuthError::MissingPqSig)?;
-                let ecc_ok = CTX.verify(sig, pk, msg);
+                let ecc_ok = surface.context().verify(sig, pk, msg);
                 let pq_ok = pq_key
-                    .verify(pq_sig, msg)
+                    .verify(pq_sig, &pq_msg)
                     .map_err(|_| AuthError::PqVerifyFailed)?;
                 Ok(ecc_ok && pq_ok)
             }
             AuthVersion::PqOnly => {
                 let pq_sig = self.pq_sig.as_ref().ok_or(AuthError::MissingPqSig)?;
                 pq_key
-                    .verify(pq_sig, msg)
+                    .verify(pq_sig, &pq_msg)
                     .map_err(|_| AuthError::PqVerifyFailed)
             }
         }
@@ -121,8 +158,8 @@ pub struct AuthSet {
 }
 
 impl AuthSet {
-    /// Production path for pure-ECC sets: ONE multiscalar mul for the whole set.
-    pub fn verify_ecc_batch(&self, msg: &[u8]) -> bool {
+    /// Production path for pure-ECC sets: ONE multiscalar mul for the whole set, tagged (H4).
+    pub fn verify_ecc_batch(&self, surface: AuthSurface, msg: &[u8]) -> bool {
         let items: Vec<(&Sr25519SignatureBytes, &RistrettoPublicKeyBytes, &[u8])> = self
             .items
             .iter()
@@ -131,11 +168,11 @@ impl AuthSet {
                 _ => None,
             })
             .collect();
-        CTX.verify_batch(&items)
+        surface.context().verify_batch(&items)
     }
 
-    /// Hybrid path: ECC legs batch-folded, PQ legs serial.
-    pub fn verify_hybrid(&self, msg: &[u8], pq_key: &PqPubKey) -> Result<bool, AuthError> {
+    /// Hybrid path: ECC legs batch-folded, PQ legs serial over the tagged message (H4).
+    pub fn verify_hybrid(&self, surface: AuthSurface, msg: &[u8], pq_key: &PqPubKey) -> Result<bool, AuthError> {
         let ecc_items: Vec<(&Sr25519SignatureBytes, &RistrettoPublicKeyBytes, &[u8])> = self
             .items
             .iter()
@@ -145,12 +182,12 @@ impl AuthSet {
                 _ => None,
             })
             .collect();
-        if !ecc_items.is_empty() && !CTX.verify_batch(&ecc_items) {
+        if !ecc_items.is_empty() && !surface.context().verify_batch(&ecc_items) {
             return Err(AuthError::EccVerifyFailed);
         }
         for a in &self.items {
             if matches!(a.version, AuthVersion::Dual | AuthVersion::PqOnly) {
-                if !a.verify_one(msg, pq_key)? {
+                if !a.verify_one(surface, msg, pq_key)? {
                     return Err(AuthError::PqVerifyFailed);
                 }
             }
@@ -168,11 +205,16 @@ mod tests {
     use crate::pq::key::falcon_secret;
 
     const MSG: &[u8] = b"auth-message";
+    const SURF: AuthSurface = AuthSurface::Transaction;
+
+    fn tagged() -> Vec<u8> {
+        tag_pq_msg(SURF, MSG)
+    }
 
     fn ecc_keypair() -> (RistrettoSecretKey, RistrettoPublicKey, Sr25519SignatureBytes, RistrettoPublicKeyBytes) {
         let mut rng = rand::rng();
         let (sk, pk) = RistrettoPublicKey::random_keypair(&mut rng);
-        let sig = CTX.sign(&sk, MSG);
+        let sig = SURF.context().sign(&sk, MSG);
         let pk_bytes = RistrettoPublicKeyBytes::from_bytes(pk.as_bytes()).expect("pk bytes");
         (sk, pk, sig, pk_bytes)
     }
@@ -182,7 +224,7 @@ mod tests {
         let (_sk, _pk, sig, pk) = ecc_keypair();
         let a = Authorization::ecc_only(sig, pk);
         let fpk = falcon_secret().public();
-        assert!(a.verify_one(MSG, &fpk).unwrap());
+        assert!(a.verify_one(SURF, MSG, &fpk).unwrap());
         assert_eq!(a.wire_len(), 1 + 64 + 32);
     }
 
@@ -191,10 +233,10 @@ mod tests {
         let (_sk, _pk, esig, epkb) = ecc_keypair();
         let fsk = falcon_secret();
         let fpk = fsk.public();
-        let mut a = Authorization::dual(esig, epkb, fsk.sign(MSG));
-        assert!(a.verify_one(MSG, &fpk).unwrap());
+        let mut a = Authorization::dual(esig, epkb, fsk.sign(&tagged()));
+        assert!(a.verify_one(SURF, MSG, &fpk).unwrap());
         a.pq_sig = None;
-        assert_eq!(a.verify_one(MSG, &fpk), Err(AuthError::MissingPqSig));
+        assert_eq!(a.verify_one(SURF, MSG, &fpk), Err(AuthError::MissingPqSig));
     }
 
     #[test]
@@ -202,12 +244,12 @@ mod tests {
         let (_sk, _pk, esig, epkb) = ecc_keypair();
         let fsk = falcon_secret();
         let fpk = fsk.public();
-        let mut sig = fsk.sign(MSG);
+        let mut sig = fsk.sign(&tagged());
         sig.bytes[100] ^= 0xFF;
         let a = Authorization::dual(esig, epkb, sig);
-        assert_eq!(a.verify_one(MSG, &fpk), Ok(false));
+        assert_eq!(a.verify_one(SURF, MSG, &fpk), Ok(false));
         let set = AuthSet { items: vec![a] };
-        assert!(set.verify_hybrid(MSG, &fpk).is_err());
+        assert!(set.verify_hybrid(SURF, MSG, &fpk).is_err());
     }
 
     #[test]
@@ -216,15 +258,15 @@ mod tests {
         let (_sk2, _p2, _s2, p2) = ecc_keypair();
         let wrong = Authorization::ecc_only(CTX.sign(&sk1, MSG), p2);
         let set = AuthSet { items: vec![wrong] };
-        assert!(!set.verify_ecc_batch(MSG));
+        assert!(!set.verify_ecc_batch(SURF, MSG));
     }
 
     #[test]
     fn pq_only_auth_verifies() {
         let fsk = falcon_secret();
         let fpk = fsk.public();
-        let a = Authorization::pq_only(fsk.sign(MSG));
-        assert!(a.verify_one(MSG, &fpk).unwrap());
+        let a = Authorization::pq_only(fsk.sign(&tagged()));
+        assert!(a.verify_one(SURF, MSG, &fpk).unwrap());
         assert_eq!(a.wire_len(), 1 + 3 + a.pq_sig.as_ref().unwrap().bytes.len());
     }
 
@@ -236,11 +278,42 @@ mod tests {
         let set = AuthSet {
             items: vec![
                 Authorization::ecc_only(esig, epkb),
-                Authorization::dual(esig, epkb, fsk.sign(MSG)),
-                Authorization::pq_only(fsk.sign(MSG)),
+                Authorization::dual(esig, epkb, fsk.sign(&tagged())),
+                Authorization::pq_only(fsk.sign(&tagged())),
             ],
         };
-        assert_eq!(set.verify_hybrid(MSG, &fpk), Ok(true));
+        assert_eq!(set.verify_hybrid(SURF, MSG, &fpk), Ok(true));
+    }
+
+    #[test]
+    fn cross_surface_replay_rejected() {
+        // THE H4 property: an authorization signed for Transaction fails on Governance.
+        let (_sk, _pk, esig, epkb) = ecc_keypair();
+        let fsk = falcon_secret();
+        let fpk = fsk.public();
+        let a = Authorization::dual(esig, epkb, fsk.sign(&tagged()));
+        // AND-mode at single-auth level reports Ok(false); the SET-level verify_hybrid
+        // escalates it to Err(PqVerifyFailed) — both reject the authorization.
+        assert_eq!(a.verify_one(AuthSurface::Governance, MSG, &fpk), Ok(false));
+        let set = AuthSet { items: vec![a] };
+        // set-level rejection: whichever leg fires first (batched-ECC or PQ-serial)
+        assert!(matches!(
+            set.verify_hybrid(AuthSurface::Governance, MSG, &fpk),
+            Err(AuthError::EccVerifyFailed) | Err(AuthError::PqVerifyFailed)
+        ));
+        // sr25519 leg rebinds too: an EccOnly authorization fails cross-surface
+        let (_sk2, _pk2, esig2, epkb2) = ecc_keypair();
+        let e = Authorization::ecc_only(esig2, epkb2);
+        assert!(!e.verify_one(AuthSurface::Governance, MSG, &fpk).unwrap());
+    }
+
+    #[test]
+    fn pq_leg_rejects_untagged_raw_message() {
+        // a PQ signature over the RAW (untagged) message is valid for NO surface
+        let fsk = falcon_secret();
+        let fpk = fsk.public();
+        let raw = Authorization::pq_only(fsk.sign(MSG));
+        assert_eq!(raw.verify_one(SURF, MSG, &fpk), Ok(false));
     }
 
     #[test]

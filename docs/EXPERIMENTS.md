@@ -614,3 +614,31 @@ metering auto-included via features_and_scripts (+2 g at 16 B/g); reveal RPC
 (extend output_manager opening storage to retain r); activation height in
 constants; advisory backfill for outputs created pre-activation (no switch =
 reveal cannot prove binding for them — document as inherited exposure).
+
+
+## Experiment 15 — L2 auth domain tags (H4) (DONE, lab, 9/9 auth tests; 53 lib total)
+
+Hole (audit): L2 lab auth PQ leg signed raw msg (no tag) while kernel leg used
+"tari.pq.kernel" — cross-protocol/cross-surface ambiguity.
+
+Fix (src/auth.rs): AuthSurface {Transaction, Registration, Governance} with
+per-surface constants:
+  sr25519: SigningContext::new(b"tari.pq.lab.l2.auth.{tx|reg|gov}.v1")
+  PQ leg:  msg' = b"tari.pq.l2.auth.{tx|reg|gov}\0" || msg (constant-length tag)
+verify_one/verify_ecc_batch/verify_hybrid all take surface; signing helpers
+returned (SURF.context().sign / fsk.sign(&tagged())).
+
+New property tests:
+- cross_surface_replay_rejected: an authorization signed for Transaction is
+  REJECTED on Governance (AND-mode single auth -> Ok(false); set-level
+  verify_hybrid -> Err, whichever leg fires first: batched-ECC check fails
+  before serial PQ, so EccVerifyFailed | PqVerifyFailed both assertable).
+- pq_leg_rejects_untagged_raw_message: a PQ signature over the RAW msg is
+  valid for NO surface (untagging kills it).
+- all 7 prior tests re-green under the surface API.
+
+Note on AND-mode error semantics (learned here): single-authorization verify
+RETURNS bool (Ok(false) = bad sig); only parse/missing errors are Err. Set-level
+verify_hybrid escalates leg failures to Err(EccVerifyFailed|PqVerifyFailed).
+Fork TODO: mirror Ootle's real surface set (TRANSACTION_SIGNING_CONTEXT etc.);
+apply the same tagging in the walletd auth handlers when patching tari-ootle.
