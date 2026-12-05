@@ -493,3 +493,38 @@ confidential transactions yet (Tari docs/analyses and 2026 surveys concur).
    with the metering/weight-model crypto term (exp 2-4 finding) priced per era.
 
 
+
+
+## Experiment 11 — L1 script surface: PQ spending-condition opcodes (DONE, lab, 7/7)
+
+Hole (audit #2): TariScript CheckSig/CheckMultiSig verify Ristretto schnorr only
+(script.rs::check_sig). Every script-secured UTXO stays forgeable at CRQC-day.
+Kernel hybrid does NOT cover spending conditions.
+
+Design mirrored to upstream shapes for a mechanical fork port:
+- Opcodes OP_CHECK_SIG_PQ=0xE0 / OP_CHECK_SIG_PQ_VERIFY=0xE1 (experimental range;
+  fork renumbers into op_codes.rs consts + Opcode enum + get_version() -> V1).
+- Encoding: [op 1][scheme 1][msg 32]; stack items PqPublicKey/PqSignature
+  (scheme-tagged bytes) — fork adds as StackItem variants.
+- Version gate is fail-closed: V1 opcode under V0-only rules aborts before any
+  stack mutation (upstream `opcode: V0..=Vrange` equivalent).
+- Cross-scheme substitution guard: stack material scheme must equal opcode
+  constant's scheme (independent tamper axis vs kernel).
+- Replay caveat identical to ECC CheckSig (msg is script constant; commitment-
+  binding convention unchanged).
+- Metering: PQ script sig bytes flow through the crypto_bytes weight term we
+  fixed for kernels (script sigs already metered) — no extra plumbing.
+
+Stack-budget consensus rule quantified (MAX_STACK_ITEM_BYTES=65 today):
+  PQ item = 2 + max(pk, sig) -> Falcon 899 B, ML-DSA 3311 B;
+  worst-case stack 255 x 3311 = 844,305 B; fork must re-derive MAX_STACK_BYTES.
+
+Measured (this host, lab module src/script_pq.rs, 7 tests):
+- e2e verify falcon + ml-dsa: OK; tampered sig -> CheckSig pushes 0, Verify
+  variant errors VerifyFailed; wrong-key -> VerifyFailed.
+- V0 gate: V1 opcode rejected fail-closed (even with valid material on stack).
+- Cross-scheme (falcon sig + ml-dsa pk on an E0/falcon opcode): IncompatibleTypes.
+- Full lib suite green: 31 passed (24 prior + 7 new).
+Fork TODO items extracted: StackItem variants + read_next slices (bytes 2..34),
+opcode version gating in tx validation, MAX_STACK_BYTES bump, fee metering check
+(script PQ bytes land in input.script_signature — verify the meter counts them).
