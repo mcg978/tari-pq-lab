@@ -15,6 +15,14 @@ actually costs in bytes and CPU, and prototype the migration mechanics.
 
 Full lab record with caveats and per-experiment notes: [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md).
 
+For readers coming from the community post, two entry points:
+
+* [`docs/FORK_CHANGES.md`](docs/FORK_CHANGES.md) — what the two implementation commits
+  (`mcg978/tari` f3cd0c394, `mcg978/tari-ootle` 890752e) change and the reasoning
+  behind every design decision.
+* [`docs/RFC-0206_PostQuantumSignatureRegistry.md`](docs/RFC-0206_PostQuantumSignatureRegistry.md) —
+  the draft TIP (P-TIP-RFC-MT-0206): versioned signature-scheme registry + migration path.
+
 ## Headline findings
 
 1. **Node-side PQ cost is a size problem, not a CPU problem.** Falcon-512 signature
