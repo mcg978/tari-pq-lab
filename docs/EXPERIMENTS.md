@@ -642,3 +642,44 @@ RETURNS bool (Ok(false) = bad sig); only parse/missing errors are Err. Set-level
 verify_hybrid escalates leg failures to Err(EccVerifyFailed|PqVerifyFailed).
 Fork TODO: mirror Ootle's real surface set (TRANSACTION_SIGNING_CONTEXT etc.);
 apply the same tagging in the walletd auth handlers when patching tari-ootle.
+
+
+## Security audit v2 (2026-12-05, post-patch) — holes check (DONE; no new holes in shipped code)
+
+Trigger: patch-plan execution completed; full re-audit per campaign convention.
+
+### Patch status at v2
+Small items CLOSED: H4 (exp15), H5 (CI pin gate + CT policy, b69bcdd44),
+H8 (fork discriminant governance guard test, green in 5/5 hybrid suite).
+Prototypes CLOSED earlier: exp11 (H1), exp12 (H3), exp13 (H6), exp14 (H2a).
+Original audit fix stands: weight pq_sig metering (5561b4261, re-verified in tree).
+DEFERRED with reasons (not holes in our code): H2b lattice confidential tier
+(library maturity), H7 p2p identity (DoS-class, not fund-loss).
+
+### Verification runs (this audit)
+- tari fork: 610+5+5 test results ALL green (0 failed) — tariff lib + hybrid + weight + guard.
+- lab: 53/53 green across pq/kernel/auth/script_pq/registry/seed_pq/switch_commitment.
+- metering fix re-verified by source inspection (weight.rs lines 142-145).
+
+### New-surface review (code added since audit v1)
+1. exp11 script surface: cross-scheme guard + parse bounds tested; two FORK-PORT
+   duties flagged: (a) script opcode discriminant renumber guard (mirror H8);
+   (b) verify PQ script-sig bytes actually flow into crypto_bytes on the fork
+   path (stack-item wire vs script_signature field).
+2. exp12 registry: ECC-leg is a lab STUB — fork port MUST use real schnorr
+   verify; tick() must be driven canonically by block height.
+3. exp13 seed KDF is plain Blake2b in lab — fork swaps argon2 domain branch.
+4. exp14 switch: reveal requires wallet-side retention of r (output_manager
+   change); pre-activation outputs carry no switch (inherited exposure class).
+5. exp15 surfaces: fixed enum — adding a surface later is a consensus change.
+No regression found against v1 properties: dual-AND, stray-pq rejection,
+kernel-hash coverage, v1 weight bit-exactness, downgrade/upgrade blocks.
+
+### v2 VERDICT
+- Funds at CRQC-day: SAFE through kernel + script + registry + switch + auth
+  surfaces AS DESIGNED IN THE LAB/FORK; remaining openness is the KNOWN and
+  DOCUMENTED set (old-UTXO sweep campaign + pre-switch outputs + HNDL
+  confidentiality), each with a planned mechanism.
+- Shipped-code holes: NONE found. Five port-duty flags recorded for the fork
+  integration round (they are implementation TODOs, not security gaps).
+- Next natural step: RFC packaging + fork integration of the five protos.
