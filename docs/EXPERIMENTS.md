@@ -301,7 +301,7 @@ tari_validator_node 83.2 MB | tari_ootle_walletd 61.8 MB | tari_indexer 70.6 MB
 4. **-lsqlite3 missing** (indexer): dnf install sqlite-devel.
 
 ### Swarm config
-/home/mcg/tari-ootle-swarm/config.toml - every executable path pointed at our
+<swarm base dir>/config.toml - every executable path pointed at our
 PQ-patched L1 binaries (tari-target/debug) + built L2 binaries; LocalNet;
 hermetic instances 1x. Launch next.
 
@@ -781,7 +781,7 @@ miner payment address MUST be dual-format base58 from wallet GetCompleteAddress.
   and PQ migration path', upstream-template-complete (checked: sections, status-draft.svg, links,
   SUMMARY.md entry after MT-0205). All cited numbers verified against measured records
   (1650/3104/6815 tx B; 114/770/709/3426 kernel B; 844,305 stack; 64,956/10,455/2,185 slots; 740 uT live fee).
-- PR bundle staged at /tmp/rfcs_pr (new RFC file + patched SUMMARY.md) ready for a
+- PR bundle staged (new RFC file + patched SUMMARY.md) ready for a
   'TIP-XXXX: ...' PR after community feedback.
 
 
