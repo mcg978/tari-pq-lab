@@ -528,3 +528,34 @@ Measured (this host, lab module src/script_pq.rs, 7 tests):
 Fork TODO items extracted: StackItem variants + read_next slices (bytes 2..34),
 opcode version gating in tx validation, MAX_STACK_BYTES bump, fee metering check
 (script PQ bytes land in input.script_signature — verify the meter counts them).
+
+
+## Experiment 12 — PQ-key registry state machine (DONE, lab, 9/9 registry tests; 39 lib total)
+
+Hole (audit #3): PQ-only era needs account->pq_pk binding ceremony; without it
+the PQ leg can be pointed at an attacker key. Hybrid era is safe (pk rides
+in-kernel); this is the spec + state machine for the registry era.
+
+Ceremony (mirrors VN-registration precedent as L1 side-effect txs):
+- RegisterPqKey{scheme, pk, salt, commitment}: commitment = H32(domain||pk||
+  salt) hides pk from mempool observers; ECC-sig by account owner over
+  domain||account||pk||commitment.
+- Maturity: pending key unusable for MATURE blocks (use-before-mature rejected).
+- Rotation: new register demotes old key to Retiring; old key honored through
+  GRACE blocks (late-broadcast old-key kernels still validate), then Dead.
+- Revocation: dual auth (ECC + current PQ sig) while a PQ key is Active;
+  deliberate lost-key recovery path costs the maturity delay.
+
+Registry invariants under test (src/registry.rs):
+I1 owner-only insert (ECC sig over ceremony msg) | I2 raw-pk cross-account
+collision guard (commitment is salted — the raw index is authoritative;
+by_commitment kept for reveal bookkeeping) | I3 pending unusable | I4 old key
+honored through grace then dead | I5 txid dedup: identical re-registration IS
+a replay (design note: re-registration needs fresh salt => fresh commitment) |
+I6 revoke needs dual while PQ active (plain-ECC revoke rejected) | I7 usable_key
+state query | I8 reveal binding on migration day (pk+salt vs stored commitment).
+
+Fork TODOs extracted: ceremony kernel-feature flag (burn-commitment precedent);
+registry storage in L1 state (or L2 substate); maturity/grace as consensus
+constants; reveal RPC for migration day; grace interaction with mempool
+re-broadcast windows.

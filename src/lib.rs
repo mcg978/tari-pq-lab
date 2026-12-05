@@ -2,6 +2,7 @@ pub mod pq;
 pub mod kernel;
 pub mod auth;
 pub mod script_pq;
+pub mod registry;
 
 pub use pq::key::PqSecretKey;
 pub use pq::pubkey::PqPubKey;
