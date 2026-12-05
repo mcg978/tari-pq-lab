@@ -374,6 +374,73 @@ read-back — the full Tari PQ migration test rig works on every layer we patche
 Stages A+B+C closed; remaining: docs/final push (this file), further dapp calls,
 migration rehearsal doc if заказчик wants it.
 
+## Security audit 2026-12-05 — is the implementation QUANTUM-PROOF? (DONE; 1 hole FOUND + FIXED)
+
+Scope: our pq-migration L1 patch + lab L2 auth kernel. Verdict per surface.
+
+### VERDICT: signature layer = quantum-resistant BY DESIGN (hybrid AND); whole chain ≠ PQ-proof (see open surfaces)
+
+### HOLDINGS (can funds be stolen by a quantum attacker?)
+1. Kernel sigs (patched): V1PqHybrid = ECC-schnorr AND PQ (Falcon-512/ML-DSA-65)
+   over tag||challenge. Secure if EITHER scheme holds. Verified attacks:
+   - downgrade (strip pq_sig, resubmit as V0): BLOCKED — version is in the
+     challenge message hash; attacker cannot re-sign ECC over the altered c.
+   - upgrade (add own pq_sig to a V0 kernel): BLOCKED — version byte change alters
+     kernel hash and the ECC challenge; ECC leg fails over c(v1).
+   - stray pq_sig on V0: consensus violation, rejected (test: pure_pq_kernel_fails_without_ecc_leg,
+     tampered_pq_sig_fails_real_consensus_validator — 4/4 on live tree).
+   - pq material is inside kernel hash() (borsh chains whole struct incl. pq_sig)
+     -> stripping in transit breaks MMR/tx_id — fail-closed.
+2. TariScript CheckSig/CheckMultiSig (NOT patched): ECC schnorr only. Post-CRQC
+   forgeable => EVERY old ECC-protected UTXO remains vulnerable until swept.
+   No hard-fork deadline semantics exists upstream. REQUIRED (before CRQC):
+   PQ script-sig opcode version (op_ver bump) + coordinated user sweep campaign.
+   This is the single largest UNMITIGATED exposure — same position as all ECC
+   chains pre-migration; TideCoin avoided it by PQ-from-genesis.
+3. Pedersen commitments + Bulletproofs+ (NOT patched): both rely on discrete log.
+   Shor breaks binding (anyone can re-open a commitment to any value) and BP+
+   soundness. Confidential amounts die CRQC-day. Mitigations tracked in exp5:
+   switch-commitment interim (+32 B/output), BDLOP/LaZer tier long-term.
+4. Encrypted_value / one-sided payment DH: Shor breaks ephemeral DH => recorded
+   traffic decrypts LATER (harvest-now-decrypt-later). Amount PRIVACY of today's
+   chain is at risk NOW (recordable), fund possession is not.
+5. p2p identity (sr25519 via libp2p): forgeable CRQC-day -> peer impersonation/DoS,
+   NOT fund loss. Low priority; registry-bump migration possible.
+6. PoW/hash: unaffected (Grover halves hash bits; 256->128 fine).
+
+### HOLES FOUND IN OUR CODE
+- [FIXED 5561b4261] weight.rs crypto_bytes sum did NOT include pq_sig signature+pk
+  bytes. Under v2_pq_era, hybrid kernels would ride their 1-3 KB PQ payload at
+  zero fee => ungoverned block stuffing. Patch adds sig+pk lengths to the meter;
+  9/9 weight tests green incl. pq_era_charges_crypto_bytes_exactly; 4/4 hybrid
+  tests green; pushed pq-migration.
+- L2 lab auth PQ leg signs raw msg (no domain tag) while kernel leg uses
+  "tari.pq.kernel\0\0" tag. Lab-only gap; production auth must add explicit
+  domain tags per surface (auth.tx/auth.reg/...). TODO before L2 prod use.
+- Registry-era key binding ceremony undecided: dual era binds pq pk by carrying
+  it in-kernel (fine); pq-only era needs a documented ECC-signed registration /
+  rotation ceremony mapping account -> pq_pk, else the PQ leg can be pointed at
+  an attacker-chosen key. SPEC REQUIRED with the RFC.
+- PQClean falcon + ml-dsa 0.1.2 are non-constant-time reference builds. Verifier
+  side harmless (no secrets); signer side = wallet PCs: falcon sign timing on sk
+  is a real if exotic channel. Production: hardened (avx2) PQClean builds or
+  prefer ML-DSA (RustCrypto) for wallets; pin exact crate versions for consensus
+  reproducibility.
+- Falcon sk is NOT derivable from CipherSeed (no 32B seed); ML-DSA sk IS
+  (KeyExport::to_bytes). Wallet integration should prefer ML-DSA seed-derivation
+  and treat Falcon as node/registry-side; otherwise a second backup flow appears.
+
+### HNDL (harvest-now-decrypt-later) verdict
+Signatures carry no secrets -> no HNDL. Confidentiality ciphertexts
+(encrypted_value, mempool traffic) ARE harvestable today. Mitigation is the
+confidential-tier work (exp5), not the sig migration.
+
+### Deployment notes (fork-only)
+- V1PqHybrid = discriminant 1 in OUR fork; upstream may assign V1 to something
+  else later — rebase must renumber before any shared testnet.
+- Consensus crates pinned: pqcrypto-falcon 0.4.1, ml-dsa 0.1.2 exact; Cargo.lock
+  committed; verify path byte-identical across validator fleet.
+
 
 
 
