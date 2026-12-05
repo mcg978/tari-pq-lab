@@ -786,6 +786,7 @@ miner payment address MUST be dual-format base58 from wallet GetCompleteAddress.
 
 
 
+
 ## Experiment 16 — H7 p2p node-identity PQ certificate (DONE, code + 6/6 tests)
 Design: libp2p PeerId (sr25519 multihash) STAYS the routing identity — no fleet-breaking swap.
 On top: PQNodeCertificate {peer_id, pq_pub(scheme-prefixed), epoch, sr25519 host_sig} with
